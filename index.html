@@ -1,0 +1,3364 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SCC_ScoreApp.</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Noto+Serif+JP:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#1f2937;
+    --ink-soft:#374151;
+    --paper:#faf6ec;
+    --paper-line:#e7ddc4;
+    --amber:#c8860a;
+    --amber-soft:#f2d59a;
+    --teal:#0f6e66;
+    --danger:#b3452f;
+    --white:#ffffff;
+    --radius:2px;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    font-family:'Noto Sans JP',sans-serif;
+    background:var(--ink);
+    color:var(--ink);
+    display:flex;
+    flex-direction:column;
+    height:100vh;          /* fallback */
+    height:100dvh;         /* tracks the visible area on mobile browsers */
+    overflow:hidden;
+  }
+  header{
+    background:var(--ink);
+    color:var(--white);
+    padding:6px 10px;
+    display:flex;
+    flex-wrap:nowrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    flex-shrink:0;
+    border-bottom:1px solid #000;
+  }
+  header h1{
+    font-family:'Noto Serif JP',serif;
+    font-size:16px;
+    font-weight:700;
+    margin:0;
+    letter-spacing:.02em;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+    min-width:0;
+    flex-shrink:1;
+  }
+  header .header-mid{
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:2px;
+    margin-left:auto;
+    flex-shrink:0;
+  }
+  header .counter{
+    font-family:'Noto Serif JP',serif;
+    font-size:13px;
+    color:var(--amber-soft);
+    font-weight:600;
+    white-space:nowrap;
+    flex-shrink:0;
+  }
+  header .tempo-box{
+    display:flex;
+    align-items:center;
+    gap:4px;
+  }
+  header .tempo-val{
+    font-family:'Noto Serif JP',serif;
+    font-size:12px;
+    color:#cfd3da;
+    font-weight:600;
+    min-width:46px;
+    text-align:center;
+    white-space:nowrap;
+  }
+  header .tempo-btn{
+    display:none;               /* shown only while playing */
+    background:rgba(255,255,255,.12);
+    color:#fff;
+    border:1px solid rgba(255,255,255,.25);
+    border-radius:3px;
+    width:22px;height:22px;
+    font-size:15px;
+    line-height:1;
+    padding:0;
+    cursor:pointer;
+  }
+  header .tempo-btn:active{background:rgba(255,255,255,.28);}
+  body.playing header .tempo-btn{display:block;}
+  header .head-actions{
+    display:flex;
+    gap:6px;
+    flex-shrink:0;
+  }
+  header button.mode-toggle{
+    background:transparent;
+    color:var(--white);
+    border:1px solid rgba(255,255,255,.35);
+    border-radius:var(--radius);
+    width:42px;
+    height:34px;
+    padding:0;
+    font-family:'Noto Sans JP',sans-serif;
+    font-size:8px;
+    font-weight:500;
+    line-height:1;
+    white-space:nowrap;
+    flex-shrink:0;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+  }
+  header button.mode-toggle .ic{font-size:11px;line-height:1;}
+  header button.mode-toggle:disabled{opacity:.3;}
+  header button.mode-toggle:active{background:rgba(255,255,255,.12);}
+
+  main{
+    flex:1;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+    position:relative;
+  }
+
+  /* ---------- VIEW MODE ---------- */
+  #viewScreen{
+    flex:1;
+    min-height:0;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  .stage-wrap{
+    flex:1;
+    min-height:0;
+    background:var(--paper);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:10px;
+    position:relative;
+    overflow:hidden;
+    background-image:
+      linear-gradient(var(--paper-line) 1px, transparent 1px);
+    background-size:100% 28px;
+    background-position:0 6px;
+  }
+  .stage-wrap.empty{background-image:none;}
+  .slide-viewport{
+    position:relative;
+    width:100%;
+    height:100%;
+    overflow:hidden;
+    box-shadow:0 2px 14px rgba(0,0,0,.28);
+    background:#fff;
+  }
+  .slide-layer{
+    position:absolute;
+    top:0;
+    left:0;
+    width:100%;
+    height:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    will-change:transform;
+  }
+  .slide-layer img{
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    background:#fff;
+  }
+  .anno-canvas{
+    position:absolute;
+    pointer-events:none;
+    touch-action:none;
+  }
+  /* two-page (landscape) spread: each layer takes half the viewport, so
+     translateX(100%) lands exactly on the right-hand page. */
+  body.two-page .slide-layer{width:50%;}
+  body.tool-active #annoCur{pointer-events:auto;}
+  body.tool-active.two-page #annoNext{pointer-events:auto;}
+  body.tool-pen #annoCur,body.tool-pen.two-page #annoNext{cursor:crosshair;}
+  body.tool-eraser #annoCur,body.tool-eraser.two-page #annoNext{cursor:cell;}
+  body.tool-stamp #annoCur,body.tool-stamp.two-page #annoNext{cursor:copy;}
+  body.tool-move #annoCur,body.tool-move.two-page #annoNext{cursor:grab;}
+  body.tool-move.dragging #annoCur,body.tool-move.dragging.two-page #annoNext{cursor:grabbing;}
+  /* the 2-page toggle only makes sense in landscape, and the header has no
+     room for a 4th button on a 320px portrait screen */
+  #spreadBtn{display:none;}
+  body.landscape #spreadBtn{display:flex;}
+
+  /* ---------- ANNOTATION TOOLBAR ---------- */
+  .anno-bar{
+    display:none;
+    position:absolute;
+    left:50%;
+    top:8px;
+    transform:translateX(-50%);
+    z-index:106;
+    gap:4px;
+    align-items:center;
+    background:rgba(31,41,55,.82);
+    backdrop-filter:blur(4px);
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:4px;
+    padding:3px;
+  }
+  .anno-bar.show{display:flex;}
+  /* in fullscreen the control cluster occupies the bottom row, so the
+     annotation tools move up to a second row to avoid colliding with it */
+
+  .anno-bar button{
+    background:transparent;
+    color:var(--white);
+    border:none;
+    border-radius:2px;
+    width:42px;
+    height:34px;
+    padding:0;
+    font-family:'Noto Sans JP',sans-serif;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    font-size:8px;
+    font-weight:500;
+    line-height:1;
+  }
+  .anno-bar button .ic{font-size:11px;line-height:1;}
+  .anno-bar button:active{background:rgba(255,255,255,.16);}
+  .anno-bar button.active{background:var(--amber);color:#1c1200;}
+
+  .stamp-pop{
+    display:none;
+    position:absolute;
+    left:50%;
+    top:52px;
+    transform:translateX(-50%);
+    z-index:107;
+    width:210px;
+    background:rgba(31,41,55,.95);
+    backdrop-filter:blur(4px);
+    border:1px solid rgba(255,255,255,.18);
+    border-radius:4px;
+    padding:8px;
+  }
+  .stamp-pop.show{display:block;max-height:calc(100dvh - 90px);overflow-y:auto;}
+
+  .stamp-pop-title{
+    font-size:10px;
+    color:#aeb4bd;
+    margin-bottom:6px;
+    padding-right:20px;
+  }
+  /* size picks keep the popover open, so it needs an explicit dismiss */
+  #popClose{
+    position:absolute;
+    top:4px; right:4px;
+    width:22px; height:22px;
+    background:transparent;
+    color:#aeb4bd;
+    border:none;
+    border-radius:3px;
+    font-size:12px;
+    line-height:1;
+    cursor:pointer;
+    padding:0;
+  }
+  #popClose:active{background:rgba(255,255,255,.15);}
+  .history-item{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    padding:9px 4px;
+    border-bottom:1px solid #eef0f2;
+  }
+  .history-item .hi-main{flex:1;min-width:0;}
+  .history-item .hi-name{font-size:14px;font-weight:600;color:#1f2937;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .history-item .hi-sub{font-size:11px;color:#6b7280;margin-top:2px;}
+  .history-item .hi-open{
+    background:var(--teal);color:#fff;border:none;border-radius:3px;
+    padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .history-item .hi-del{
+    background:#fdf1ee;color:#b3452f;border:1px solid #e6c3ba;border-radius:3px;
+    padding:7px 10px;font-size:12px;cursor:pointer;flex-shrink:0;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .stamp-list{
+    display:flex;
+    flex-wrap:wrap;
+    gap:5px;
+  }
+  .stamp-list button{
+    background:#252a31;
+    color:var(--amber-soft);
+    border:1px solid #3a3f47;
+    border-radius:2px;
+    padding:6px 9px;
+    font-size:12px;
+    font-family:'Noto Sans JP',sans-serif;
+    cursor:pointer;
+    white-space:nowrap;
+  }
+  .stamp-list button.active{
+    background:var(--amber);
+    color:#1c1200;
+    border-color:var(--amber);
+  }
+  .pop-section{
+    font-size:10px;
+    color:#aeb4bd;
+    margin:8px 0 5px;
+  }
+  .pop-section:first-child{margin-top:0;}
+  .swatches{display:flex;flex-wrap:wrap;gap:6px;}
+  .swatch{
+    width:28px;height:28px;
+    border-radius:50%;
+    border:2px solid rgba(255,255,255,.25);
+    cursor:pointer;
+    padding:0;
+    position:relative;
+  }
+  .swatch.active{
+    border-color:#fff;
+    box-shadow:0 0 0 2px var(--amber);
+  }
+  .width-row{display:flex;gap:6px;}
+  .width-btn{
+    flex:1;
+    background:#252a31;
+    color:#e5e7eb;
+    border:1px solid #3a3f47;
+    border-radius:2px;
+    padding:7px 4px;
+    font-size:11px;
+    font-family:'Noto Sans JP',sans-serif;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:6px;
+  }
+  .width-btn.active{background:var(--amber);color:#1c1200;border-color:var(--amber);}
+  .width-btn i{display:block;background:currentColor;border-radius:2px;width:22px;}
+  .empty-msg{
+    font-family:'Noto Serif JP',serif;
+    color:#9a927a;
+    font-size:15px;
+    text-align:center;
+    line-height:1.9;
+  }
+
+  /* ---------- FULLSCREEN MODE ---------- */
+  body.fs-mode .stage-wrap{
+    position:fixed;
+    inset:0;
+    z-index:100;
+    padding:0;
+    background:var(--paper);
+  }
+  .fs-cluster{
+    display:none;
+    position:absolute;
+    right:10px;
+    bottom:10px;
+    z-index:105;
+    gap:4px;
+    align-items:center;
+    background:rgba(31,41,55,.82);
+    backdrop-filter:blur(4px);
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:4px;
+    padding:3px;
+  }
+  body.fs-mode .fs-cluster{display:flex;}
+
+  /* ---------- fullscreen cluster: exit always leads ----------
+     "order:-1" puts the exit button before everything else regardless of the
+     container's direction: to the LEFT of "最初に" in a portrait row, and
+     ABOVE "最初に" in a landscape column (landscape stacks vertically already). */
+  .fs-cluster #fsExitBtn{order:-1;}
+  body.fs-mode .fs-cluster .divider{display:none;}  /* no longer needed: exit's position now separates it visually */
+
+  /* PORTRAIT: "次に" gets double WIDTH (the cluster is a horizontal row) */
+  body.fs-mode:not(.landscape) #fsBtnNext{
+    width:88px;
+    color:#e11d2e;
+    font-weight:700;
+  }
+
+  /* fullscreen symbol-jump bar: top-centre, out of the way of the side clusters */
+  .fs-bookmark-bar{
+    display:none;
+    position:absolute;
+    top:54px;                 /* below the top-centre annotation bar in portrait */
+    left:50%;
+    transform:translateX(-50%);
+    z-index:106;
+    max-width:70%;
+    gap:5px;
+    padding:4px 6px;
+    background:rgba(31,41,55,.82);
+    backdrop-filter:blur(4px);
+    border:1px solid rgba(255,255,255,.14);
+    border-radius:4px;
+    overflow-x:auto;
+  }
+  /* in landscape the annotation bar is on the left edge, so the top-centre is free */
+  /* in landscape the annotation bar sits on the left edge; put the symbol-jump
+     bar at the bottom of that same margin so it never touches the score. */
+  body.landscape .fs-bookmark-bar{
+    top:auto;
+    bottom:8px;
+    left:0;
+    transform:none;
+    width:var(--side-margin, 60px);
+    min-width:48px;
+    max-width:none;
+  }
+  body.fs-mode .fs-bookmark-bar.has-marks{display:flex;}
+  .fs-bookmark-bar::-webkit-scrollbar{height:4px;}
+  .fs-bookmark-bar::-webkit-scrollbar-thumb{background:#3a3f47;border-radius:3px;}
+  .fs-bookmark-bar button{
+    flex-shrink:0;
+    background:#252a31;
+    color:var(--amber-soft);
+    border:1px solid #3a3f47;
+    border-radius:2px;
+    padding:5px 10px;
+    font-size:12px;
+    font-weight:500;
+    white-space:nowrap;
+    cursor:pointer;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .fs-bookmark-bar button.current{
+    background:var(--amber);
+    color:#1c1200;
+    border-color:var(--amber);
+  }
+
+  /* ---------- LANDSCAPE: controls move to the left/right edges ----------
+     In landscape the bottom bar eats scarce vertical space (a phone is only
+     ~390px tall), so the annotation tools go down the left edge and the
+     playback controls down the right edge, giving the score full height. */
+  body.landscape .controls{display:none;}
+  body.landscape .fs-cluster{
+    display:flex;
+    flex-direction:column;
+    align-items:stretch;
+    right:0;
+    left:auto;
+    top:50%;
+    bottom:auto;
+    transform:translateY(-50%);
+    width:var(--side-margin, 60px);
+    min-width:48px;
+    max-width:none;
+    background:transparent;
+    border:none;
+    backdrop-filter:none;
+    padding:0 4px;
+    gap:4px;
+  }
+  body.landscape .fs-cluster button{
+    width:auto;
+    background:rgba(31,41,55,.82);
+    border:1px solid rgba(255,255,255,.14);
+    backdrop-filter:blur(4px);
+    border-radius:4px;
+  }
+  /* LANDSCAPE: "次に" gets double HEIGHT (the cluster is a vertical column) */
+  body.landscape #fsBtnNext{
+    height:68px;
+    color:#e11d2e;
+    font-weight:700;
+  }
+  body.landscape .anno-bar{
+    flex-direction:column;
+    align-items:stretch;
+    left:0;
+    right:auto;
+    top:50%;
+    bottom:auto;
+    transform:translateY(-50%);
+    width:var(--side-margin, 60px);
+    min-width:48px;
+    max-width:none;
+    background:transparent;
+    border:none;
+    backdrop-filter:none;
+    padding:0 4px;
+    gap:4px;
+  }
+  body.landscape .anno-bar button{
+    width:auto;
+    background:rgba(31,41,55,.82);
+    border:1px solid rgba(255,255,255,.14);
+    backdrop-filter:blur(4px);
+    border-radius:4px;
+  }
+  body.landscape .stamp-pop{
+    left:60px;
+    right:auto;
+    top:50%;
+    bottom:auto;
+    transform:translateY(-50%);
+  }
+  body.landscape .fs-cluster .divider{
+    width:22px;
+    height:1px;
+  }
+  /* the exit button only belongs to real fullscreen */
+  body:not(.fs-mode) .fs-cluster #fsExitBtn,
+  body:not(.fs-mode) .fs-cluster .divider{display:none;}
+  .fs-cluster button{
+    background:transparent;
+    color:var(--white);
+    border:none;
+    border-radius:2px;
+    width:42px;
+    height:34px;
+    padding:0;
+    font-family:'Noto Sans JP',sans-serif;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    font-size:8px;
+    font-weight:500;
+    line-height:1;
+  }
+  /* white background just for these two — high specificity (ID) beats the
+     dark backgrounds set above, in both portrait and landscape */
+  .fs-cluster #fsExitBtn,
+  .fs-cluster #fsBtnNext{
+    background:#ffffff;
+    border:1px solid rgba(0,0,0,.12);
+  }
+  .fs-cluster #fsExitBtn{color:#1f2937;}   /* dark ink reads on white */
+  .fs-cluster #fsExitBtn:active,
+  .fs-cluster #fsBtnNext:active{background:#e5e7eb;}
+  .fs-cluster #fsBtnNext:disabled{background:#ffffff;opacity:.35;}
+  .fs-cluster button .ic{font-size:11px;line-height:1;}
+  .fs-cluster button:active{background:rgba(255,255,255,.16);}
+  .fs-cluster button:disabled{opacity:.3;}
+  .fs-cluster button.play-btn.active .ic{color:var(--amber-soft);}
+  .fs-cluster .divider{
+    width:1px;
+    height:22px;
+    background:rgba(255,255,255,.2);
+    flex-shrink:0;
+  }
+  /* slim progress line pinned to the bottom of the fullscreen sheet */
+  .fs-progress{
+    display:none;
+    position:absolute;
+    left:0;
+    right:0;
+    bottom:0;
+    height:3px;
+    background:rgba(0,0,0,.18);
+    z-index:104;
+  }
+  body.fs-mode .fs-progress{display:block;}
+  .fs-progress .fill{
+    height:100%;
+    width:0%;
+    background:var(--amber);
+  }
+
+  .progress-track{
+    height:4px;
+    background:#0d0d0d;
+    flex-shrink:0;
+    position:relative;
+  }
+  .progress-fill{
+    height:100%;
+    width:0%;
+    background:var(--amber);
+    transition:width linear;
+  }
+
+  .page-info{
+    flex-shrink:0;
+    background:var(--ink);
+    color:#cfd3da;
+    font-size:12px;
+    padding:6px 16px;
+    display:flex;
+    gap:16px;
+    align-items:center;
+    font-variant-numeric:tabular-nums;
+  }
+  .page-info span b{color:var(--amber-soft);font-weight:600;}
+
+  .bookmark-row{
+    flex-shrink:0;
+    background:#15181d;
+    padding:8px 10px;
+    display:flex;
+    gap:8px;
+    overflow-x:auto;
+    border-top:1px solid #000;
+  }
+  .bookmark-row::-webkit-scrollbar{height:5px;}
+  .bookmark-row::-webkit-scrollbar-thumb{background:#3a3f47;border-radius:3px;}
+  .bookmark-chip{
+    flex-shrink:0;
+    background:#252a31;
+    color:var(--amber-soft);
+    border:1px solid #3a3f47;
+    border-radius:var(--radius);
+    padding:6px 12px;
+    font-size:13px;
+    font-weight:500;
+    white-space:nowrap;
+    cursor:pointer;
+  }
+  .bookmark-chip.current{
+    background:var(--amber);
+    color:#1c1200;
+    border-color:var(--amber);
+  }
+  .bookmark-empty{
+    color:#565c66;
+    font-size:12px;
+    padding:6px 4px;
+  }
+
+  .controls{
+    flex-shrink:0;
+    background:var(--ink-soft);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:4px;
+    padding:3px 4px;
+    border-top:1px solid #000;
+    padding-bottom:calc(3px + env(safe-area-inset-bottom,0px));
+  }
+  .controls button{
+    background:transparent;
+    color:var(--white);
+    border:none;
+    border-radius:var(--radius);
+    width:42px;
+    height:34px;
+    padding:0;
+    font-family:'Noto Sans JP',sans-serif;
+    cursor:pointer;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:1px;
+    font-size:8px;
+    font-weight:500;
+    line-height:1;
+  }
+  .controls button .ic{font-size:11px;line-height:1;}
+  .controls button:active{background:rgba(255,255,255,.1);}
+  .controls button:disabled{opacity:.3;}
+  .controls button.play-btn.active .ic{color:var(--amber-soft);}
+
+  /* ---------- EDIT MODE ---------- */
+  #editScreen{
+    flex:1;
+    display:none;
+    flex-direction:column;
+    overflow:hidden;
+    background:#eef0f2;
+  }
+  .edit-toolbar{
+    flex-shrink:0;
+    padding:12px 14px;
+    background:#fff;
+    border-bottom:1px solid #d7dbe0;
+    display:flex;
+    gap:10px;
+  }
+  .bulk-tempo-bar{
+    flex-shrink:0;
+    padding:10px 14px;
+    background:#f4f6f8;
+    border-bottom:1px solid #d7dbe0;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .bulk-tempo-bar .bulk-label{font-size:12px;color:#4b5563;font-weight:600;}
+  .bulk-tempo-bar input{
+    width:90px;
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    padding:7px 8px;
+    font-size:14px;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .bulk-tempo-bar button{
+    background:var(--teal);
+    color:#fff;
+    border:none;
+    border-radius:3px;
+    padding:8px 14px;
+    font-size:13px;
+    font-weight:600;
+    cursor:pointer;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .bulk-tempo-bar button:active{background:#0b5750;}
+  .capture-btn{
+    flex:1;
+    background:var(--teal);
+    color:#fff;
+    border:none;
+    border-radius:var(--radius);
+    padding:12px;
+    font-size:14px;
+    font-weight:600;
+    font-family:'Noto Sans JP',sans-serif;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:8px;
+    cursor:pointer;
+  }
+  .capture-btn:active{background:#0b5750;}
+  #cameraInput,#pdfInput{display:none;}
+  .capture-btn.pdf-btn{background:#5b4b8a;}
+  .capture-btn.pdf-btn:active{background:#473a6d;}
+
+  .edit-list{
+    flex:1;
+    overflow-y:auto;
+    padding:10px 12px 90px;
+  }
+  .page-card{
+    background:#fff;
+    border:1px solid #d7dbe0;
+    border-radius:var(--radius);
+    margin-bottom:10px;
+    display:flex;
+    gap:10px;
+    padding:10px;
+  }
+  .page-card img{
+    width:64px;
+    height:86px;
+    object-fit:cover;
+    flex-shrink:0;
+    background:#f4f1ea;
+    border:1px solid #e0e0e0;
+  }
+  .page-card .meta{
+    flex:1;
+    min-width:0;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .page-card .row1{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  .page-card .idx{
+    font-family:'Noto Serif JP',serif;
+    font-weight:700;
+    font-size:13px;
+    color:var(--ink);
+  }
+  .page-card .order-btns{display:flex;gap:4px;}
+  .page-card .order-btns button, .page-card .del-btn{
+    background:#eef0f2;
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    font-size:11px;
+    padding:4px 7px;
+    cursor:pointer;
+    color:var(--ink-soft);
+  }
+  .page-card .del-btn{color:var(--danger);border-color:#e6c3ba;background:#fdf1ee;}
+  .field-grid{
+    display:flex;
+    gap:12px;
+  }
+  .field-grid label{
+    font-size:10px;
+    color:#6b7280;
+    display:block;
+    margin-bottom:2px;
+  }
+  .field-grid input{
+    width:3.6em;          /* fits a 3-digit number (e.g. 480) without excess width */
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    padding:5px 6px;
+    font-size:13px;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .symbol-field{
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .symbol-field label{font-size:10px;color:#6b7280;white-space:nowrap;flex-shrink:0;}
+  .symbol-field input{
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    padding:5px 6px;
+    font-size:13px;
+    min-width:0;
+  }
+  .symbol-field input[data-field="symbol"]{width:6.5em;}          /* short label like "D.C." */
+  .symbol-field input[data-field="symbolMeasure"]{width:3.6em;}   /* 3-digit measure number */
+  .empty-edit{
+    text-align:center;
+    color:#8b8f96;
+    font-size:13px;
+    padding:60px 20px;
+    line-height:1.8;
+  }
+
+  /* capture metadata modal */
+  .modal-overlay{
+    position:fixed;
+    inset:0;
+    background:rgba(15,17,20,.55);
+    display:none;
+    align-items:center;
+    justify-content:center;
+    z-index:50;
+    padding:16px;
+  }
+  .modal-overlay.show{display:flex;}
+  .modal-box{
+    background:#fff;
+    width:100%;
+    max-width:380px;
+    border-radius:var(--radius);
+    padding:18px;
+    max-height:90vh;
+    overflow-y:auto;
+  }
+  .modal-box h2{
+    font-family:'Noto Serif JP',serif;
+    font-size:16px;
+    margin:0 0 12px;
+    color:var(--ink);
+  }
+  .modal-box img{
+    width:100%;
+    max-height:180px;
+    object-fit:contain;
+    background:#f4f1ea;
+    border:1px solid #e0e0e0;
+    margin-bottom:12px;
+  }
+  .modal-field{margin-bottom:10px;}
+  .modal-field label{
+    display:block;
+    font-size:12px;
+    color:#4b5563;
+    margin-bottom:4px;
+    font-weight:500;
+  }
+  .modal-field input{
+    width:100%;
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    padding:9px 8px;
+    font-size:14px;
+  }
+  .modal-row{display:flex;gap:8px;}
+  .modal-row .modal-field{flex:1;}
+  .modal-actions{
+    display:flex;
+    gap:8px;
+    margin-top:14px;
+  }
+  .modal-actions button{
+    flex:1;
+    border:none;
+    border-radius:var(--radius);
+    padding:11px;
+    font-size:14px;
+    font-weight:600;
+    cursor:pointer;
+    font-family:'Noto Sans JP',sans-serif;
+  }
+  .pdf-progress{
+    display:none;
+    position:fixed; inset:0; z-index:200;
+    background:rgba(15,17,20,.62);
+    align-items:center; justify-content:center;
+    padding:20px;
+  }
+  .pdf-progress.show{display:flex;}
+  .pdf-progress-box{
+    background:#fff; border-radius:4px; padding:18px;
+    width:100%; max-width:320px; text-align:center;
+  }
+  .pdf-progress-box .t{
+    font-size:13px; color:var(--ink); font-weight:500; margin-bottom:10px;
+  }
+  .pdf-bar{height:6px;background:#e5e7eb;border-radius:3px;overflow:hidden;}
+  .pdf-bar .fill{height:100%;width:0%;background:var(--teal);transition:width .15s linear;}
+  .modal-field select{
+    width:100%;
+    border:1px solid #d7dbe0;
+    border-radius:3px;
+    padding:9px 8px;
+    font-size:14px;
+    font-family:'Noto Sans JP',sans-serif;
+    background:#fff;
+  }
+  .modal-actions .btn-cancel{background:#eef0f2;color:#4b5563;}
+  .modal-actions .btn-save{background:var(--teal);color:#fff;}
+  .modal-field input[type="range"]{
+    width:100%;
+    accent-color:var(--teal);
+  }
+  .modal-hint{
+    font-size:11px;
+    color:#6b7280;
+    margin-top:6px;
+    line-height:1.6;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>🎼 SCC_ScoreApp.</h1>
+  <div class="header-mid">
+    <div class="counter" id="counterLabel">0 / 0</div>
+    <div class="tempo-box" id="tempoBox">
+      <button class="tempo-btn" id="tempoDown" title="テンポを下げる">−</button>
+      <span class="tempo-val" id="tempoDisplay">♩=–</span>
+      <button class="tempo-btn" id="tempoUp" title="テンポを上げる">＋</button>
+    </div>
+  </div>
+  <div class="head-actions">
+    <button class="mode-toggle" id="spreadBtn" title="1ページ / 2ページ切り替え"><span class="ic">📖</span>2ページ</button>
+    <button class="mode-toggle" id="fullscreenBtn" title="楽譜を全画面表示"><span class="ic">⛶</span>全画面</button>
+    <button class="mode-toggle" id="settingsBtn" title="設定"><span class="ic">⚙️</span>設定</button>
+    <button class="mode-toggle" id="modeToggleBtn" title="楽譜を編集"><span class="ic">📷</span>編集</button>
+  </div>
+</header>
+
+<main>
+  <!-- VIEW MODE -->
+  <div id="viewScreen">
+    <div class="stage-wrap" id="stageWrap">
+      <div class="empty-msg" id="emptyMsg">
+        まだ楽譜がありません。<br>
+        右上の「楽譜を編集」から撮影して追加してください。
+      </div>
+      <div class="slide-viewport" id="slideViewport" style="display:none;">
+        <div class="slide-layer" id="layerCur">
+          <img id="stageImgCur">
+          <canvas class="anno-canvas" id="annoCur"></canvas>
+        </div>
+        <div class="slide-layer" id="layerNext" style="display:none;transform:translateX(100%);">
+          <img id="stageImgNext">
+          <canvas class="anno-canvas" id="annoNext"></canvas>
+        </div>
+        <div class="slide-layer" id="layerAfter" style="display:none;transform:translateX(200%);">
+          <img id="stageImgAfter">
+          <canvas class="anno-canvas" id="annoAfter"></canvas>
+        </div>
+      </div>
+      <div class="fs-progress" id="fsProgress"><div class="fill" id="fsProgressFill"></div></div>
+      <div class="anno-bar" id="annoBar">
+        <button id="toolPen" title="ペン"><span class="ic">✏️</span>ペン</button>
+        <button id="toolMarker" title="マーカー"><span class="ic">🖍️</span>マーカー</button>
+        <button id="toolText" title="テキスト"><span class="ic">🔤</span>テキスト</button>
+        <button id="toolStamp" title="スタンプ"><span class="ic">🏷️</span>スタンプ</button>
+        <button id="toolMove" title="移動"><span class="ic">✋</span>移動</button>
+        <button id="toolEraser" title="消しゴム"><span class="ic">🧽</span>消しゴム</button>
+      </div>
+      <div class="stamp-pop" id="stampPop">
+        <button id="popClose" title="閉じる" aria-label="閉じる">✕</button>
+        <div class="stamp-pop-title" id="popTitle"></div>
+        <div id="popBody"></div>
+      </div>
+      <div class="fs-cluster" id="fsCluster">
+        <button id="fsBtnFirst" title="最初に"><span class="ic">⏮</span>最初に</button>
+        <button id="fsBtnPrev" title="戻る"><span class="ic">◀</span>戻る</button>
+        <button id="fsBtnPlay" class="play-btn" title="自動"><span class="ic">▶</span>自動</button>
+        <button id="fsBtnPause" title="一時停止"><span class="ic">⏸</span>一時停止</button>
+        <button id="fsBtnNext" title="次に"><span class="ic">▶</span>次に</button>
+        <div class="divider"></div>
+        <button id="fsExitBtn" title="全画面終了"><span class="ic">⤡</span>終了</button>
+      </div>
+      <div class="fs-bookmark-bar" id="fsBookmarkBar"></div>
+    </div>
+    <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    <div class="page-info" id="pageInfo">
+      <span>♩ = <b id="infoTempo">–</b></span>
+      <span>拍子 <b id="infoBeats">–</b>/4</span>
+      <span>小節数 <b id="infoMeasures">–</b></span>
+    </div>
+    <div class="bookmark-row" id="bookmarkRow">
+      <div class="bookmark-empty">記号を登録すると、ここにジャンプボタンが表示されます</div>
+    </div>
+    <div class="controls">
+      <button id="btnFirst"><span class="ic">⏮</span>最初に</button>
+      <button id="btnPrev"><span class="ic">◀</span>戻る</button>
+      <button id="btnPlay" class="play-btn"><span class="ic">▶</span>自動</button>
+      <button id="btnPause"><span class="ic">⏸</span>一時停止</button>
+      <button id="btnNext"><span class="ic">▶</span>次に</button>
+    </div>
+  </div>
+
+  <!-- EDIT MODE -->
+  <div id="editScreen">
+    <div class="edit-toolbar">
+      <button class="capture-btn" id="captureTriggerBtn"><span>📷</span>撮影して追加</button>
+      <button class="capture-btn pdf-btn" id="pdfTriggerBtn"><span>📄</span>PDFを取り込む</button>
+      <input type="file" id="cameraInput" accept="image/*" capture="environment">
+      <input type="file" id="pdfInput" accept="application/pdf,.pdf">
+    </div>
+    <div class="bulk-tempo-bar" id="bulkTempoBar">
+      <span class="bulk-label">全ページのテンポを一括変更</span>
+      <input type="number" id="bulkTempoInput" min="1" placeholder="例: 120">
+      <button id="bulkTempoApply">一括適用</button>
+    </div>
+    <div class="edit-list" id="editList"></div>
+  </div>
+</main>
+
+<!-- metadata modal for a newly captured photo -->
+<div class="modal-overlay" id="captureModal">
+  <div class="modal-box">
+    <h2>ページ情報を入力</h2>
+    <img id="capturePreview">
+    <div class="modal-row">
+      <div class="modal-field">
+        <label>テンポ（BPM）</label>
+        <input type="number" id="inputTempo" placeholder="例: 120" min="1">
+      </div>
+      <div class="modal-field">
+        <label>拍子（1小節の拍数）</label>
+        <input type="number" id="inputBeats" value="4" min="1">
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>このページの小節数</label>
+      <input type="number" id="inputMeasures" placeholder="例: 8" min="1">
+    </div>
+    <div class="modal-row">
+      <div class="modal-field" style="flex:2;">
+        <label>記号（任意・例: D.C. / Coda / 🔁）</label>
+        <input type="text" id="inputSymbol" placeholder="ジャンプボタンを作る場合のみ">
+      </div>
+      <div class="modal-field" style="flex:1;">
+        <label>記号の小節（何小節目）</label>
+        <input type="number" id="inputSymbolMeasure" placeholder="例: 5" min="1">
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="modalCancelBtn">キャンセル</button>
+      <button class="btn-save" id="modalSaveBtn">追加する</button>
+    </div>
+  </div>
+</div>
+
+<!-- PDF: one-shot tempo/measures for every page -->
+<div class="modal-overlay" id="pdfMetaModal">
+  <div class="modal-box">
+    <h2>PDFの取り込み</h2>
+    <div class="modal-hint" id="pdfMetaCount" style="margin-bottom:12px;"></div>
+    <div class="modal-row">
+      <div class="modal-field">
+        <label>テンポ（BPM）</label>
+        <input type="number" id="pdfTempo" placeholder="例: 120" min="1">
+      </div>
+      <div class="modal-field">
+        <label>拍子（1小節の拍数）</label>
+        <input type="number" id="pdfBeats" value="4" min="1">
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>1ページの小節数</label>
+      <input type="number" id="pdfMeasures" placeholder="例: 8" min="1">
+      <div class="modal-hint">まず全ページに同じ値を設定します。ページごとに違う場合は、取り込んだあとに編集画面で個別に直せます。</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="pdfMetaCancel">キャンセル</button>
+      <button class="btn-save" id="pdfMetaOk">取り込む</button>
+    </div>
+  </div>
+</div>
+
+<div class="pdf-progress" id="pdfProgress">
+  <div class="pdf-progress-box">
+    <div class="t" id="pdfProgressText">準備中…</div>
+    <div class="pdf-bar"><div class="fill" id="pdfProgressFill"></div></div>
+  </div>
+</div>
+
+<!-- settings modal -->
+<div class="modal-overlay" id="settingsModal">
+  <div class="modal-box">
+    <h2>設定</h2>
+    <div class="modal-field">
+      <label>切り替え前時間（ChangeTime）: <span id="changeTimeValueLabel">1.0</span> 秒</label>
+      <input type="range" id="changeTimeRange" min="0" max="10" step="0.5" value="1">
+      <div class="modal-hint">
+        自動譜めくりで、次のページに切り替わるまでの残り時間がこの秒数になると、現在のページが動き始め、次のページが現れます（めくり方向の設定に従います）。0になった瞬間に次のページへ完全に切り替わります。0秒にすると瞬時に切り替わります。
+      </div>
+    </div>
+    <div class="modal-field">
+      <label>めくり方向（縦画面・1ページ表示のとき）</label>
+      <select id="dirSelect">
+        <option value="x">横スライド（右から左へ）</option>
+        <option value="y">縦スクロール（下から上へ）</option>
+      </select>
+      <div class="modal-hint">縦スクロールを選ぶと、次のページが画面の下から上がってきます。2ページ表示（横画面）では常に横スライドになります。</div>
+    </div>
+    <div class="modal-field">
+      <label>取り込み解像度</label>
+      <select id="resSelect"></select>
+      <div class="modal-hint">PDFの変換と写真の取り込みに使う解像度です。高いほど小さな音符まで鮮明ですが、容量が増えます。すでに取り込み済みのページには影響しません。</div>
+    </div>
+    <div class="modal-field">
+      <label>スタンプの登録</label>
+      <div style="display:flex;gap:6px;">
+        <input type="text" id="newStampInput" placeholder="例: クレッシェンド" maxlength="12" style="flex:1;">
+        <button id="addStampBtn" style="background:var(--teal);color:#fff;border:none;border-radius:3px;padding:0 14px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans JP',sans-serif;">追加</button>
+      </div>
+      <div class="modal-hint">定型スタンプ（明るく／深く／テンポ／表現／子音／母音）に加えて、よく使う言葉を登録できます。登録したスタンプは「その他」として一覧に並びます。</div>
+      <div id="stampAdminList" style="display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;"></div>
+    </div>
+    <div class="modal-field" style="border-top:1px solid #e5e7eb;padding-top:12px;">
+      <label>ファイル履歴</label>
+      <button id="historyBtn" style="width:100%;background:#eef0f2;color:#374151;border:1px solid #d7dbe0;border-radius:3px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans JP',sans-serif;">🕘 過去に開いた楽譜を見る</button>
+      <div class="modal-hint">過去に開いた楽譜を一覧から呼び出せます。同じファイルを選び直すと書き込みも復元されます。</div>
+    </div>
+    <div class="modal-field" style="border-top:1px solid #e5e7eb;padding-top:12px;">
+      <label>書き込み・設定の持ち出し</label>
+      <div style="display:flex;gap:6px;">
+        <button id="exportBtn" style="flex:1;background:var(--teal);color:#fff;border:none;border-radius:3px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans JP',sans-serif;">📤 書き出し</button>
+        <button id="importBtn" style="flex:1;background:#eef0f2;color:#374151;border:1px solid #d7dbe0;border-radius:3px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:'Noto Sans JP',sans-serif;">📥 読み込み</button>
+      </div>
+      <input type="file" id="importInput" accept="application/json,.json" style="display:none;">
+      <div class="modal-hint">書き込みと設定だけをJSONファイルにします（楽譜画像は含みません／数十KB程度）。別端末で同じ楽譜を取り込んだあとに読み込むと、書き込みがそのまま復元されます。画像の照合にはハッシュを使います。</div>
+      <div id="storageInfo" class="modal-hint" style="margin-top:6px;"></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-save" id="settingsCloseBtn" style="flex:none;width:100%;">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- export: filename -->
+<div class="modal-overlay" id="exportNameModal">
+  <div class="modal-box">
+    <h2>書き出し</h2>
+    <div class="modal-field">
+      <label>ファイル名</label>
+      <input type="text" id="exportNameInput" maxlength="80">
+      <div class="modal-hint">拡張子（.json）は自動で付きます。同じ名前で書き出したことがある場合は <b>ver1.1</b>, <b>ver1.2</b>… が自動で付きます。</div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="exportNameCancel">キャンセル</button>
+      <button class="btn-save" id="exportNameOk">書き出す</button>
+    </div>
+  </div>
+</div>
+
+<!-- file history -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal-box">
+    <h2>ファイル履歴</h2>
+    <div class="modal-hint" style="margin-bottom:10px;">過去に開いた楽譜の一覧です。画像は保存されないため、開くときは同じPDF・画像ファイルをもう一度選びます。書き込みはファイルが一致すれば正確に復元されます。</div>
+    <div id="historyList" style="max-height:50vh;overflow-y:auto;"></div>
+    <div class="modal-actions" style="margin-top:14px;">
+      <button class="btn-save" id="historyClose" style="flex:none;width:100%;">閉じる</button>
+    </div>
+  </div>
+</div>
+
+<!-- history: reselect the file -->
+<div class="modal-overlay" id="historyRestoreModal">
+  <div class="modal-box">
+    <h2>楽譜ファイルを選択</h2>
+    <div class="modal-hint" style="margin-bottom:14px;">「<b id="historyRestoreName"></b>」を復元します。同じPDFまたは画像ファイルを選んでください。</div>
+    <input type="file" id="historyFileInput" accept="application/pdf,.pdf,image/*" style="display:none;">
+    <div class="modal-actions" style="flex-direction:column;gap:8px;">
+      <button class="btn-save" id="historyPickPdf" style="width:100%;">📄 PDFを選ぶ</button>
+      <button class="btn-save" id="historyPickImg" style="width:100%;background:#4c5563;">🖼️ 画像を選ぶ</button>
+      <button class="btn-cancel" id="historyRestoreCancel" style="width:100%;">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<!-- startup: resume the previous score? -->
+<div class="modal-overlay" id="resumeModal">
+  <div class="modal-box">
+    <h2>前回の楽譜を開きますか？</h2>
+    <div class="modal-hint" id="resumeInfo" style="margin-bottom:14px;"></div>
+    <div class="modal-hint" style="margin-bottom:14px;color:#b3452f;">
+      「いいえ」を選ぶと、保存されている楽譜・書き込み・設定はすべて削除されます。
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" id="resumeNo">いいえ（削除）</button>
+      <button class="btn-save" id="resumeYes">はい、開く</button>
+    </div>
+  </div>
+</div>
+
+<!-- startup: save settings before wiping? -->
+<div class="modal-overlay" id="wipeModal">
+  <div class="modal-box">
+    <h2>削除する前に保存しますか？</h2>
+    <div class="modal-hint" style="margin-bottom:14px;">
+      書き込みと設定データ（テンポ・小節数・記号・スタンプなど）をJSONファイルに書き出せます。楽譜画像は含まれません。
+    </div>
+    <div class="modal-actions" style="flex-direction:column;gap:8px;">
+      <button class="btn-save" id="wipeSave" style="width:100%;">書き出してから削除</button>
+      <button class="btn-cancel" id="wipeNoSave" style="width:100%;color:#b3452f;">保存せずに削除</button>
+      <button class="btn-cancel" id="wipeCancel" style="width:100%;">キャンセル</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  // ---------- state ----------
+  let pages = [];           // {id, image, tempo, beats, measures, symbol}
+  let currentIndex = 0;
+  let playState = 'stopped'; // 'stopped' | 'playing' | 'paused'
+  let slideTimerId = null;  // fires when the slide-in transition should begin
+  let mainTimerId = null;   // fires when the page turn completes
+  let turnStartedAt = null;
+  let remainingMs = null;
+  let progressAnimId = null;
+  let pendingCapture = null;
+  let editMode = false;
+  let changeTimeSec = 1;    // 0–10 seconds; how long before the turn the slide animation starts
+
+  // ---------- annotation state ----------
+  const DEFAULT_STAMPS = ['明るく','深く','テンポ','表現','子音','母音'];
+  let customStamps = [];
+  let activeTool = null;      // null | 'pen' | 'marker' | 'text' | 'stamp' | 'eraser' | 'move'
+  let activeStamp = null;     // stamp text when activeTool === 'stamp'
+  let drawing = false;
+  let curStroke = null;
+
+  const PEN_COLORS = [
+    {name:'赤',      v:'#d92b2b'},
+    {name:'黒',      v:'#1f2937'},
+    {name:'青',      v:'#1d4ed8'},
+    {name:'緑',      v:'#15803d'},
+    {name:'オレンジ', v:'#ea580c'}
+  ];
+  const MARKER_COLORS = [
+    {name:'黄',    v:'#ffe14d'},
+    {name:'ピンク', v:'#ff8fc2'},
+    {name:'水色',  v:'#6fd3f2'},
+    {name:'薄紫',  v:'#bfa2f0'}
+  ];
+  const PEN_WIDTHS = [
+    {name:'細', v:0.0025},   // new default = half the old width
+    {name:'太', v:0.005}     // the previous width
+  ];
+  const MARKER_WIDTH = 0.024;  // fraction of image height
+  const MARKER_ALPHA = 0.4;
+  const DEFAULT_INK = '#d92b2b';
+
+  let inkColor = DEFAULT_INK;          // shared by pen / text / stamp
+  let markerColor = MARKER_COLORS[0].v;
+  let penWidth = PEN_WIDTHS[0].v;      // default: 細
+  let popTool = null;                  // which tool the popover is showing
+
+  const TEXT_SIZES = [
+    {name:'小', v:0.022},
+    {name:'中', v:0.030},   // the previous fixed size
+    {name:'大', v:0.042}
+  ];
+  const STAMP_SIZE = 0.030;   // default / fallback for data saved before sizes existed
+  let textSize  = STAMP_SIZE;
+  let stampSize = STAMP_SIZE;
+  const annSize = a => a.s || STAMP_SIZE;
+  const ERASE_RADIUS = 0.022; // fraction of image height
+  const annColor = a => a.c || DEFAULT_INK;   // annotations saved before colours existed
+
+  function allStamps(){ return DEFAULT_STAMPS.concat(customStamps); }
+
+  // ================= STORAGE LAYER =================
+  const DB_NAME='scoreTurnerDB', DB_VER=2, SCHEMA_VERSION=2;
+  const JPEG_QUALITY=0.8;
+  const RES_OPTIONS=[
+    {v:1200, label:'軽量 (1200px)'},
+    {v:1600, label:'標準 (1600px)'},
+    {v:2200, label:'高精細 (2200px)'},
+    {v:2800, label:'最高精細 (2800px)'}
+  ];
+  let maxEdge = 1600;   // configurable render resolution
+  let dbPromise=null;
+
+  function idb(){
+    if(dbPromise) return dbPromise;
+    dbPromise = new Promise((res,rej)=>{
+      let r;
+      try{ r = indexedDB.open(DB_NAME, DB_VER); }
+      catch(e){ rej(e); return; }
+      r.onupgradeneeded = ()=>{
+        const db = r.result;
+        if(!db.objectStoreNames.contains('pages')) db.createObjectStore('pages',{keyPath:'id'});
+        if(!db.objectStoreNames.contains('meta'))  db.createObjectStore('meta',{keyPath:'key'});
+        if(!db.objectStoreNames.contains('history')) db.createObjectStore('history',{keyPath:'id'});
+      };
+      r.onsuccess = ()=> res(r.result);
+      r.onerror   = ()=> rej(r.error);
+    });
+    return dbPromise;
+  }
+  function txDone(t){ return new Promise((res,rej)=>{ t.oncomplete=()=>res(); t.onerror=()=>rej(t.error); t.onabort=()=>rej(t.error); }); }
+  async function idbGet(store,key){
+    const db=await idb();
+    return new Promise((res,rej)=>{
+      const r=db.transaction(store,'readonly').objectStore(store).get(key);
+      r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error);
+    });
+  }
+  async function idbAll(store){
+    const db=await idb();
+    return new Promise((res,rej)=>{
+      const r=db.transaction(store,'readonly').objectStore(store).getAll();
+      r.onsuccess=()=>res(r.result||[]); r.onerror=()=>rej(r.error);
+    });
+  }
+
+  // Shrink the camera photo before storing it. A raw phone photo is 3–5MB;
+  // at 1600px/q0.8 a score page is ~300KB and still perfectly readable.
+  async function normalizeImage(file){
+    let src=null, objUrl=null;
+    try{
+      if(window.createImageBitmap) src = await createImageBitmap(file);
+    }catch(e){ src=null; }
+    if(!src){
+      objUrl = URL.createObjectURL(file);
+      src = await new Promise((res,rej)=>{
+        const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error('image decode failed')); im.src=objUrl;
+      });
+    }
+    const w0=src.width, h0=src.height;
+    const scale=Math.min(1, maxEdge/Math.max(w0,h0));
+    const w=Math.max(1,Math.round(w0*scale)), h=Math.max(1,Math.round(h0*scale));
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    c.getContext('2d').drawImage(src,0,0,w,h);
+    if(src.close) src.close();
+    if(objUrl) URL.revokeObjectURL(objUrl);
+    const blob = await new Promise(res=> c.toBlob(res,'image/jpeg',JPEG_QUALITY));
+    return blob || file;
+  }
+
+  // Content hash binds annotations to the exact image they were drawn on.
+  async function hashBlob(blob){
+    const buf = await blob.arrayBuffer();
+    if(window.crypto && crypto.subtle && crypto.subtle.digest){
+      try{
+        const d = await crypto.subtle.digest('SHA-256', buf);
+        return 's:'+[...new Uint8Array(d)].map(b=>b.toString(16).padStart(2,'0')).join('').slice(0,32);
+      }catch(e){ /* non-secure context: fall through */ }
+    }
+    const v=new Uint8Array(buf);
+    let h1=0x811c9dc5>>>0, h2=0x9e3779b9>>>0;
+    for(let i=0;i<v.length;i++){
+      h1=(h1^v[i])>>>0; h1=Math.imul(h1,0x01000193)>>>0;
+      h2=(h2+v[i])>>>0; h2=Math.imul(h2,0x85ebca6b)>>>0;
+    }
+    return 'f:'+h1.toString(16).padStart(8,'0')+h2.toString(16).padStart(8,'0')+v.length.toString(16);
+  }
+
+  // ================= PDF SUPPORT =================
+  // pdf.js 3.11.174 legacy/UMD build: no ES modules, so it also runs on older iPad Safari.
+  const PDFJS_VER='3.11.174';
+  const PDFJS_CDNS=[
+    'https://cdn.jsdelivr.net/npm/pdfjs-dist@'+PDFJS_VER+'/legacy/build/',
+    'https://unpkg.com/pdfjs-dist@'+PDFJS_VER+'/legacy/build/',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/'+PDFJS_VER+'/'
+  ];
+  let pdfjsPromise=null;
+
+  function loadScript(url){
+    return new Promise((res,rej)=>{
+      const sc=document.createElement('script');
+      sc.src=url;
+      sc.onload=()=>res();
+      sc.onerror=()=>{ sc.remove(); rej(new Error('load failed: '+url)); };
+      document.head.appendChild(sc);
+    });
+  }
+
+  // Try each CDN in turn — school networks often block one but not others.
+  async function ensurePdfjs(){
+    if(pdfjsPromise) return pdfjsPromise;
+    pdfjsPromise = (async ()=>{
+      let lastErr=null;
+      for(const base of PDFJS_CDNS){
+        try{
+          await loadScript(base+'pdf.min.js');
+          const lib = window.pdfjsLib || (window.pdfjsDistBuildPdf);
+          if(!lib) throw new Error('pdfjsLib missing');
+          lib.GlobalWorkerOptions.workerSrc = base+'pdf.worker.min.js';
+          return lib;
+        }catch(e){ lastErr=e; }
+      }
+      throw lastErr || new Error('pdf.js を読み込めませんでした');
+    })();
+    return pdfjsPromise;
+  }
+
+  // Render one PDF page to a JPEG blob at the configured resolution.
+  async function renderPdfPage(pdf, pageNum){
+    const page = await pdf.getPage(pageNum);
+    const base = page.getViewport({scale:1});
+    const scale = maxEdge / Math.max(base.width, base.height);
+    const vp = page.getViewport({scale});
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(vp.width));
+    c.height = Math.max(1, Math.round(vp.height));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle='#fff';
+    ctx.fillRect(0,0,c.width,c.height);
+    await page.render({canvasContext:ctx, viewport:vp}).promise;
+    page.cleanup();
+    const blob = await new Promise(r=> c.toBlob(r,'image/jpeg',JPEG_QUALITY));
+    c.width = c.height = 0;   // free memory on iPad
+    return blob;
+  }
+
+  function setPdfProgress(msg, pct){
+    const bar = document.getElementById('pdfProgress');
+    const txt = document.getElementById('pdfProgressText');
+    const fill = document.getElementById('pdfProgressFill');
+    if(msg===null){ bar.classList.remove('show'); return; }
+    bar.classList.add('show');
+    txt.textContent = msg;
+    fill.style.width = (pct||0)+'%';
+  }
+
+  async function importPdf(file, presetMeta){
+    let lib;
+    try{
+      setPdfProgress('pdf.js を読み込み中…', 2);
+      lib = await ensurePdfjs();
+    }catch(e){
+      setPdfProgress(null);
+      alert('pdf.js を読み込めませんでした。\nネットワーク（CDNへの接続）をご確認ください。');
+      return;
+    }
+
+    let pdf;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    // Hash the PDF *source*, not the rendered image, so the id is identical on
+    // every device regardless of the chosen resolution.
+    const pdfHash = await hashBlob(new Blob([bytes]));
+    try{
+      setPdfProgress('PDFを解析中…', 5);
+      const task = lib.getDocument({
+        data: bytes,
+        password: '',
+        isEvalSupported:false
+      });
+      task.onPassword = (updatePassword, reason)=>{
+        const pw = prompt(reason===1 ? 'PDFのパスワードを入力してください'
+                                     : 'パスワードが違います。もう一度入力してください');
+        if(pw===null){ task.destroy(); }
+        else updatePassword(pw);
+      };
+      pdf = await task.promise;
+    }catch(e){
+      setPdfProgress(null);
+      console.error(e);
+      alert('PDFを開けませんでした。ファイルが壊れているか、対応していない形式の可能性があります。');
+      return;
+    }
+
+    const n = pdf.numPages;
+    setPdfProgress(null);          // must hide: the overlay would sit on top of the modal
+    const meta = presetMeta || await askPdfMeta(n);
+    if(!meta){ setPdfProgress(null); pdf.destroy(); return; }
+
+    const added=[];
+    try{
+      // Sequential, not parallel: rendering many pages at once crashes iPad Safari.
+      for(let i=1;i<=n;i++){
+        setPdfProgress('楽譜を変換中… '+i+' / '+n+' ページ', Math.round(i/n*100));
+        const blob = await renderPdfPage(pdf, i);
+        added.push({
+          id: uid(),
+          blob,
+          image: URL.createObjectURL(blob),
+          hash: 'pdf:'+pdfHash+':'+i,
+          srcName: baseName(file.name),
+          tempo: meta.tempo, beats: meta.beats, measures: meta.measures,
+          symbol: '',
+          annotations: []
+        });
+        await new Promise(r=>setTimeout(r,0)); // let the UI breathe
+      }
+    }catch(e){
+      setPdfProgress(null);
+      console.error(e);
+      added.forEach(p=>URL.revokeObjectURL(p.image));
+      alert('変換中にエラーが発生しました（'+(e.message||e)+'）');
+      pdf.destroy();
+      return;
+    }
+    pdf.destroy();
+
+    pages = pages.concat(added);
+    setPdfProgress(null);
+    renderEditList();
+    renderAll();
+    schedulePersist();
+    saveHistorySnapshot().catch(e=>console.error('history save failed', e));
+    alert(n+' ページを取り込みました。\n\nテンポ・小節数は全ページに同じ値を設定しました。\nページごとに違う場合は、編集画面で個別に直してください。');
+  }
+
+  // one-shot dialog: tempo/beats/measures applied to every page
+  function askPdfMeta(pageCount){
+    return new Promise(res=>{
+      const modal = document.getElementById('pdfMetaModal');
+      document.getElementById('pdfMetaCount').textContent = pageCount + ' ページのPDFです。全ページに同じ値を設定します。';
+      const last = pages[pages.length-1];
+      document.getElementById('pdfTempo').value = last ? (last.tempo||'') : '';
+      document.getElementById('pdfBeats').value = last ? (last.beats||4) : 4;
+      document.getElementById('pdfMeasures').value = '';
+      modal.classList.add('show');
+      const ok = document.getElementById('pdfMetaOk');
+      const ng = document.getElementById('pdfMetaCancel');
+      function cleanup(){ ok.removeEventListener('click',onOk); ng.removeEventListener('click',onNg); modal.classList.remove('show'); }
+      function onOk(){
+        const v = {
+          tempo: document.getElementById('pdfTempo').value,
+          beats: document.getElementById('pdfBeats').value || 4,
+          measures: document.getElementById('pdfMeasures').value
+        };
+        cleanup(); res(v);
+      }
+      function onNg(){ cleanup(); res(null); }
+      ok.addEventListener('click',onOk);
+      ng.addEventListener('click',onNg);
+    });
+  }
+
+  let persistTimer=null, persistWarned=false;
+  function schedulePersist(){
+    clearTimeout(persistTimer);
+    persistTimer=setTimeout(()=>{
+      persistAll().catch(onPersistError);
+      // keep the matching history entry's annotations in sync (if one exists)
+      if(pages.length) saveHistorySnapshot().catch(e=>console.error('history sync', e));
+    }, 400);
+  }
+  function onPersistError(e){
+    console.error('persist failed', e);
+    if(!persistWarned){
+      persistWarned=true;
+      alert('保存に失敗しました。ブラウザの空き容量やプライベートモードをご確認ください。\n（この画面のデータはこのまま操作できます）');
+    }
+  }
+
+  async function persistAll(){
+    const db=await idb();
+    const t=db.transaction(['pages','meta'],'readwrite');
+    const ps=t.objectStore('pages'), ms=t.objectStore('meta');
+    ps.clear();
+    pages.forEach((p,i)=>{
+      ps.put({ id:p.id, order:i, blob:p.blob, hash:p.hash,
+               tempo:p.tempo, beats:p.beats, measures:p.measures,
+               symbol:p.symbol, symbolMeasure:p.symbolMeasure, srcName:p.srcName,
+               annotations:p.annotations||[] });
+    });
+    ms.put({ key:'settings', value:{ changeTimeSec, customStamps, maxEdge, scrollVertical, inkColor, markerColor, penWidth, textSize, stampSize } });
+    await txDone(t);
+  }
+
+  async function loadFromDB(){
+    const meta = await idbGet('meta','settings');
+    if(meta && meta.value){
+      if(typeof meta.value.changeTimeSec==='number') changeTimeSec=meta.value.changeTimeSec;
+      if(Array.isArray(meta.value.customStamps)) customStamps=meta.value.customStamps.slice();
+      if(typeof meta.value.maxEdge==='number') maxEdge=meta.value.maxEdge;
+      if(typeof meta.value.scrollVertical==='boolean') scrollVertical=meta.value.scrollVertical;
+      if(typeof meta.value.inkColor==='string') inkColor=meta.value.inkColor;
+      if(typeof meta.value.markerColor==='string') markerColor=meta.value.markerColor;
+      if(typeof meta.value.penWidth==='number') penWidth=meta.value.penWidth;
+      if(typeof meta.value.textSize==='number') textSize=meta.value.textSize;
+      if(typeof meta.value.stampSize==='number') stampSize=meta.value.stampSize;
+    }
+    const rows = await idbAll('pages');
+    rows.sort((a,b)=>(a.order||0)-(b.order||0));
+    pages = rows.filter(r=>r.blob).map(r=>({
+      id:r.id, blob:r.blob, image:URL.createObjectURL(r.blob), hash:r.hash,
+      tempo:r.tempo, beats:r.beats, measures:r.measures,
+      symbol:r.symbol, symbolMeasure:r.symbolMeasure, srcName:r.srcName,
+      annotations:r.annotations||[]
+    }));
+    if(currentIndex>=pages.length) currentIndex=Math.max(0,pages.length-1);
+  }
+
+  // ---------- helpers ----------
+  function uid(){ return 'p' + Math.random().toString(36).slice(2,9); }
+
+  // "sonata_no3.pdf" -> "sonata_no3" ; used to seed the export filename
+  function baseName(n){
+    return (n||'').replace(/\.[^.]+$/,'').trim() || '楽譜';
+  }
+  function sanitizeFileName(n){
+    return (n||'').replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,' ').trim().slice(0,80);
+  }
+
+  // How many measures are actually left to play on this page. Jumping to a symbol
+  // lands mid-page, so only the measures from that symbol onwards remain.
+  function remainingMeasures(p, fromMeasure){
+    const measures = Number(p.measures) || 0;
+    if(measures <= 0) return 0;
+    const from = Math.min(Math.max(1, Number(fromMeasure) || 1), measures);
+    return measures - from + 1;
+  }
+
+  let tempoScale = 1;   // live multiplier while playing; 1.0 = as stored
+
+  function effectiveTempo(p){
+    return (Number(p.tempo) || 0) * tempoScale;
+  }
+
+  function pageDurationMs(p, fromMeasure){
+    const tempo = effectiveTempo(p);
+    const beats = Number(p.beats) || 4;
+    const left  = remainingMeasures(p, fromMeasure);
+    if(tempo <= 0 || left <= 0) return null; // can't auto-turn without data
+    return left * beats * (60000/tempo);
+  }
+
+  function clearTimer(){
+    if(slideTimerId){ clearTimeout(slideTimerId); slideTimerId=null; }
+    if(mainTimerId){ clearTimeout(mainTimerId); mainTimerId=null; }
+    if(progressAnimId){ cancelAnimationFrame(progressAnimId); progressAnimId=null; }
+  }
+
+  // ---------- two-page (spread) state ----------
+  let startMeasure = 1;        // 1 normally; the symbol's measure after a jump
+  let spreadOverride = null;   // null = follow orientation, true/false = user forced
+  let scrollVertical = false;  // portrait only: next page rises from below
+  function isLandscape(){
+    return window.matchMedia('(orientation: landscape)').matches;
+  }
+  function twoPageActive(){
+    if(pages.length<2) return false;
+    return spreadOverride===null ? isLandscape() : spreadOverride;
+  }
+  // A spread only makes sense sliding sideways, so vertical scroll is a
+  // one-page-mode option. Returns 'X' (slide left) or 'Y' (scroll up).
+  function slideAxis(){
+    return (!twoPageActive() && scrollVertical) ? 'Y' : 'X';
+  }
+
+  function resetSlideLayers(){
+    const two = twoPageActive();
+    document.body.classList.toggle('two-page', two);
+    const L = {
+      cur:   document.getElementById('layerCur'),
+      next:  document.getElementById('layerNext'),
+      after: document.getElementById('layerAfter')
+    };
+    const ax = slideAxis();
+    Object.values(L).forEach(el=>{ el.style.transition='none'; });
+    L.cur.style.transform='translate'+ax+'(0%)';
+    L.cur.style.display='flex';
+    L.next.style.transform='translate'+ax+'(100%)';
+    L.after.style.transform='translate'+ax+'(200%)';
+    // In two-page mode the right-hand page is permanently on screen.
+    // In one-page mode it only appears during the ChangeTime slide.
+    L.next.style.display = (two && currentIndex < pages.length-1) ? 'flex' : 'none';
+    L.after.style.display = 'none';
+  }
+
+  // ---------- stroke compaction (step 2) ----------
+  const R4 = v => Math.round(v*10000)/10000;      // 4dp: sub-0.1px on screen
+  const RDP_EPS = 0.002;                          // simplification tolerance
+  const MIN_STEP = 0.003;                         // min gap between captured points
+
+  function rdp(pts, eps){
+    if(pts.length<3) return pts.slice();
+    const [ax,ay]=pts[0], [bx,by]=pts[pts.length-1];
+    const dx=bx-ax, dy=by-ay;
+    const len=Math.hypot(dx,dy);
+    let maxD=-1, idx=0;
+    for(let i=1;i<pts.length-1;i++){
+      const [px,py]=pts[i];
+      const d = (len===0) ? Math.hypot(px-ax,py-ay)
+                          : Math.abs(dy*px - dx*py + bx*ay - by*ax)/len;
+      if(d>maxD){ maxD=d; idx=i; }
+    }
+    if(maxD>eps){
+      const left  = rdp(pts.slice(0,idx+1), eps);
+      const right = rdp(pts.slice(idx), eps);
+      return left.slice(0,-1).concat(right);
+    }
+    return [pts[0], pts[pts.length-1]];
+  }
+
+  function compactStroke(stroke){
+    if(!stroke || !stroke.pts || stroke.pts.length<2){
+      if(stroke && stroke.pts) stroke.pts = stroke.pts.map(p=>[R4(p[0]),R4(p[1])]);
+      return;
+    }
+    stroke.pts = rdp(stroke.pts, RDP_EPS).map(p=>[R4(p[0]),R4(p[1])]);
+  }
+
+  // ---------- annotation engine ----------
+  // Annotations are stored normalised (0–1) against the *image* rectangle, not the
+  // layer, so they stay glued to the score when the window resizes or goes fullscreen.
+  function imageRect(imgEl, layerEl){
+    const cw = layerEl.clientWidth, ch = layerEl.clientHeight;
+    const nw = imgEl.naturalWidth, nh = imgEl.naturalHeight;
+    if(!nw || !nh || !cw || !ch) return null;
+    const scale = Math.min(cw/nw, ch/nh);
+    const w = nw*scale, h = nh*scale;
+    return { left:(cw-w)/2, top:(ch-h)/2, w, h };
+  }
+
+  function layoutCanvas(imgEl, layerEl, canvasEl){
+    const r = imageRect(imgEl, layerEl);
+    if(!r){ canvasEl.style.display='none'; return null; }
+    canvasEl.style.display='block';
+    canvasEl.style.left = r.left+'px';
+    canvasEl.style.top = r.top+'px';
+    canvasEl.style.width = r.w+'px';
+    canvasEl.style.height = r.h+'px';
+    const dpr = window.devicePixelRatio || 1;
+    canvasEl.width = Math.max(1, Math.round(r.w*dpr));
+    canvasEl.height = Math.max(1, Math.round(r.h*dpr));
+    return r;
+  }
+
+  // Draw order: markers first so they sit *under* the ink, like a real highlighter.
+  const DRAW_ORDER = { marker:0, stroke:1, stamp:2, text:2 };
+
+  function strokePath(ctx, pts, W, H){
+    ctx.beginPath();
+    ctx.moveTo(pts[0][0]*W, pts[0][1]*H);
+    if(pts.length===1) ctx.lineTo(pts[0][0]*W+0.01, pts[0][1]*H);
+    else for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i][0]*W, pts[i][1]*H);
+    ctx.stroke();
+  }
+
+  function drawAnnotations(canvasEl, page){
+    const ctx = canvasEl.getContext('2d');
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,canvasEl.width,canvasEl.height);
+    if(!page || !page.annotations || !page.annotations.length) return;
+    const W = canvasEl.width, H = canvasEl.height;
+
+    const ordered = page.annotations
+      .map((a,i)=>({a,i}))
+      .sort((p,q)=>((DRAW_ORDER[p.a.type]??3)-(DRAW_ORDER[q.a.type]??3)) || (p.i-q.i))
+      .map(p=>p.a);
+
+    ordered.forEach(a=>{
+      const col = annColor(a);
+
+      if(a.type==='marker'){
+        if(!a.pts || !a.pts.length) return;
+        ctx.save();
+        ctx.globalAlpha = MARKER_ALPHA;   // translucent so the notes read through
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(5, MARKER_WIDTH*H);
+        ctx.lineCap='round'; ctx.lineJoin='round';
+        strokePath(ctx, a.pts, W, H);
+        ctx.restore();
+
+      } else if(a.type==='stroke'){
+        if(!a.pts || !a.pts.length) return;
+        ctx.strokeStyle = col;
+        ctx.lineWidth = Math.max(1, (a.w || PEN_WIDTHS[1].v)*H);
+        ctx.lineCap='round'; ctx.lineJoin='round';
+        strokePath(ctx, a.pts, W, H);
+
+      } else if(a.type==='stamp' || a.type==='text'){
+        const fs = Math.max(9, annSize(a)*H);
+        ctx.font = '600 '+fs+'px "Noto Sans JP", sans-serif';
+        ctx.textBaseline='middle';
+        ctx.textAlign='left';
+        const x = a.x*W, y = a.y*H;
+        if(a.type==='stamp'){
+          // transparent background: outline only, so the score shows through
+          const tw = ctx.measureText(a.text).width;
+          const padX = fs*0.3, padY = fs*0.22;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = Math.max(1, fs*0.06);
+          ctx.beginPath();
+          ctx.rect(x-padX, y-fs/2-padY, tw+padX*2, fs+padY*2);
+          ctx.stroke();
+        }
+        ctx.fillStyle = col;
+        ctx.fillText(a.text, x, y);
+      }
+    });
+  }
+
+  const LAYERS = [
+    { layer:'layerCur',   img:'stageImgCur',   canvas:'annoCur',   off:0 },
+    { layer:'layerNext',  img:'stageImgNext',  canvas:'annoNext',  off:1 },
+    { layer:'layerAfter', img:'stageImgAfter', canvas:'annoAfter', off:2 }
+  ];
+
+  // Size the viewport to the *exact* page box. Without this the layer is wider
+  // than the page (object-fit:contain centres it), so the leftover margin of each
+  // page collects in the middle of the spread — and between the outgoing and
+  // incoming page during a slide. Sizing the viewport to n×pageWidth makes the
+  // pages butt together with no gap, and overflow:hidden clips at the page edge.
+  function layoutStage(){
+    const wrap = document.getElementById('stageWrap');
+    const vp = document.getElementById('slideViewport');
+    if(!pages.length){ vp.style.width=''; vp.style.height=''; vp.style.flex=''; return; }
+    const img = document.getElementById('stageImgCur');
+    if(!img.complete || !img.naturalWidth || !img.naturalHeight) return;
+    const cs = getComputedStyle(wrap);
+    const availW = wrap.clientWidth  - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const availH = wrap.clientHeight - parseFloat(cs.paddingTop)  - parseFloat(cs.paddingBottom);
+    if(availW<=0 || availH<=0) return;
+    const n = twoPageActive() ? 2 : 1;
+    const aspect = img.naturalWidth / img.naturalHeight;
+    const ph = Math.min(availH, availW/(n*aspect));   // page height that fits
+    const pw = ph*aspect;
+    vp.style.flex = 'none';
+    vp.style.width  = (pw*n)+'px';
+    vp.style.height = ph+'px';
+    // Publish the side-margin width so the landscape icon bars can fill it exactly.
+    const margin = Math.max(0, (wrap.clientWidth - pw*n) / 2);
+    document.documentElement.style.setProperty('--side-margin', margin+'px');
+  }
+
+  function refreshAnno(){
+    layoutStage();
+    LAYERS.forEach(L=>{
+      const layerEl = document.getElementById(L.layer);
+      if(layerEl.style.display === 'none') return;
+      const idx = currentIndex + L.off;
+      if(idx >= pages.length) return;
+      const imgEl = document.getElementById(L.img);
+      const cvEl  = document.getElementById(L.canvas);
+      if(!imgEl.complete || !imgEl.naturalWidth) return;
+      if(layoutCanvas(imgEl, layerEl, cvEl)) drawAnnotations(cvEl, pages[idx]);
+    });
+  }
+
+  function canvasPoint(e, canvasEl){
+    const r = canvasEl.getBoundingClientRect();
+    return [ (e.clientX-r.left)/r.width, (e.clientY-r.top)/r.height ];
+  }
+
+  // Distance from point p to segment ab, all in relative coords.
+  function distToSeg(p, a, bb){
+    const vx=bb[0]-a[0], vy=bb[1]-a[1];
+    const wx=p[0]-a[0], wy=p[1]-a[1];
+    const len2 = vx*vx+vy*vy;
+    let t = len2>0 ? (wx*vx+wy*vy)/len2 : 0;
+    t = Math.max(0, Math.min(1, t));
+    return Math.hypot(p[0]-(a[0]+t*vx), p[1]-(a[1]+t*vy));
+  }
+
+  // True if point pt (relative coords) touches annotation a.
+  function annHit(a, pt){
+    if(a.type==='stroke' || a.type==='marker'){
+      const r = a.type==='marker' ? ERASE_RADIUS + MARKER_WIDTH/2 : ERASE_RADIUS;
+      if(a.pts.length===1) return Math.hypot(a.pts[0][0]-pt[0], a.pts[0][1]-pt[1]) < r;
+      // segment-based: after simplification a straight line is only 2 points,
+      // so the midpoint must still register as a hit
+      for(let i=1;i<a.pts.length;i++){
+        if(distToSeg(pt, a.pts[i-1], a.pts[i]) < r) return true;
+      }
+      return false;
+    }
+    if(a.type==='stamp' || a.type==='text'){
+      const fs = annSize(a);
+      const w = fs*1.333 + fs*1.1667*(a.text ? a.text.length : 0);
+      return (pt[0] > a.x-fs && pt[0] < a.x+w && Math.abs(pt[1]-a.y) < fs);
+    }
+    return false;
+  }
+
+  function eraseAt(pt, pageIdx){
+    const page = pages[pageIdx];
+    if(!page || !page.annotations) return false;
+    const before = page.annotations.length;
+    page.annotations = page.annotations.filter(a => !annHit(a, pt));
+    return page.annotations.length !== before;
+  }
+
+  // Topmost annotation under the point (later = drawn on top = picked first).
+  function annAt(pt, pageIdx){
+    const page = pages[pageIdx];
+    if(!page || !page.annotations) return null;
+    for(let i=page.annotations.length-1; i>=0; i--){
+      if(annHit(page.annotations[i], pt)) return page.annotations[i];
+    }
+    return null;
+  }
+
+  // Shift every coordinate of an annotation by (dx,dy) in relative units.
+  function moveAnnotation(a, dx, dy){
+    if(a.type==='stamp' || a.type==='text'){
+      a.x = R4(a.x + dx); a.y = R4(a.y + dy);
+    } else if(a.pts){
+      a.pts = a.pts.map(p => [R4(p[0]+dx), R4(p[1]+dy)]);
+    }
+  }
+
+  const TOOL_BTN = { pen:'toolPen', marker:'toolMarker', text:'toolText',
+                     stamp:'toolStamp', move:'toolMove', eraser:'toolEraser' };
+
+  function setTool(tool){
+    activeTool = tool;
+    const body = document.body;
+    body.classList.toggle('tool-active', !!tool);
+    ['pen','marker','text','stamp','move','eraser'].forEach(t=>{
+      body.classList.toggle('tool-'+t, tool===t);
+      document.getElementById(TOOL_BTN[t]).classList.toggle('active', tool===t);
+    });
+    if(!tool) closePop();
+  }
+
+  function closePop(){
+    popTool = null;
+    document.getElementById('stampPop').classList.remove('show');
+  }
+
+  function swatchRow(colors, current, onPick, closeAfter){
+    const wrap = document.createElement('div');
+    wrap.className = 'swatches';
+    colors.forEach(c=>{
+      const b = document.createElement('button');
+      b.className = 'swatch' + (c.v===current ? ' active' : '');
+      b.style.background = c.v;
+      b.title = c.name;
+      b.setAttribute('aria-label', c.name);
+      b.addEventListener('click', ()=>{
+        onPick(c.v);
+        if(closeAfter) closePop(); else renderToolPop();
+      });
+      wrap.appendChild(b);
+    });
+    return wrap;
+  }
+
+  function sectionLabel(text){
+    const d = document.createElement('div');
+    d.className = 'pop-section';
+    d.textContent = text;
+    return d;
+  }
+
+  function penWidthRow(){
+    const row = document.createElement('div');
+    row.className = 'width-row';
+    PEN_WIDTHS.forEach(w=>{
+      const b = document.createElement('button');
+      b.className = 'width-btn' + (w.v===penWidth ? ' active' : '');
+      const bar = document.createElement('i');
+      bar.style.height = Math.max(1, Math.round(w.v*900)) + 'px';
+      b.appendChild(bar);
+      b.appendChild(document.createTextNode(w.name));
+      // size choice: keep the popover open
+      b.addEventListener('click', ()=>{ penWidth = w.v; schedulePersist(); renderToolPop(); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function sizeRow(sizes, current, onPick){
+    const row = document.createElement('div');
+    row.className = 'width-row';
+    sizes.forEach(sz=>{
+      const b = document.createElement('button');
+      b.className = 'width-btn' + (sz.v===current ? ' active' : '');
+      const a = document.createElement('span');
+      a.textContent = 'A';
+      a.style.fontSize = Math.round(sz.v*330) + 'px';
+      a.style.fontWeight = '700';
+      a.style.lineHeight = '1';
+      b.appendChild(a);
+      b.appendChild(document.createTextNode(sz.name));
+      // size choice: keep the popover open
+      b.addEventListener('click', ()=>{ onPick(sz.v); schedulePersist(); renderToolPop(); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+
+  function renderToolPop(){
+    const pop = document.getElementById('stampPop');
+    const title = document.getElementById('popTitle');
+    const bodyEl = document.getElementById('popBody');
+    if(!popTool){ pop.classList.remove('show'); return; }
+    bodyEl.innerHTML = '';
+
+    // Rule: picking a SIZE keeps the popover open (you often compare sizes);
+    // picking a COLOUR closes it, because that's the last thing you choose.
+    if(popTool==='pen'){
+      title.textContent = 'ペン';
+      bodyEl.appendChild(sectionLabel('太さ'));
+      bodyEl.appendChild(penWidthRow());
+      bodyEl.appendChild(sectionLabel('色'));
+      bodyEl.appendChild(swatchRow(PEN_COLORS, inkColor, v=>{ inkColor=v; schedulePersist(); }, true));
+
+    } else if(popTool==='marker'){
+      title.textContent = 'マーカー';
+      bodyEl.appendChild(sectionLabel('色'));
+      bodyEl.appendChild(swatchRow(MARKER_COLORS, markerColor, v=>{ markerColor=v; schedulePersist(); }, true));
+
+    } else if(popTool==='text'){
+      title.textContent = 'テキスト（楽譜をタップして入力）';
+      bodyEl.appendChild(sectionLabel('サイズ'));
+      bodyEl.appendChild(sizeRow(TEXT_SIZES, textSize, v=>{ textSize=v; }));
+      bodyEl.appendChild(sectionLabel('色'));
+      bodyEl.appendChild(swatchRow(PEN_COLORS, inkColor, v=>{ inkColor=v; schedulePersist(); }, true));
+
+    } else if(popTool==='stamp'){
+      title.textContent = 'スタンプを選んで楽譜をタップ';
+      bodyEl.appendChild(sectionLabel('サイズ'));
+      bodyEl.appendChild(sizeRow(TEXT_SIZES, stampSize, v=>{ stampSize=v; }));
+      bodyEl.appendChild(sectionLabel('色'));
+      bodyEl.appendChild(swatchRow(PEN_COLORS, inkColor, v=>{ inkColor=v; schedulePersist(); }, true));
+      bodyEl.appendChild(sectionLabel('スタンプ'));
+      const list = document.createElement('div');
+      list.className = 'stamp-list';
+      allStamps().forEach(st=>{
+        const b = document.createElement('button');
+        b.textContent = st;
+        if(activeStamp===st) b.classList.add('active');
+        b.addEventListener('click', ()=>{ activeStamp = st; setTool('stamp'); closePop(); });
+        list.appendChild(b);
+      });
+      bodyEl.appendChild(list);
+    }
+    pop.classList.add('show');
+  }
+
+  // one tap activates the tool with the last-used colour; the popover is for changes
+  const NO_POPOVER = { eraser:true, move:true };
+  function toolButtonClick(tool){
+    if(activeTool===tool){
+      // Tool already on. If its popover is closed (e.g. it auto-closed after a
+      // colour pick), reopen it rather than switching the tool off — otherwise
+      // changing colour mid-use would cost two taps.
+      if(!NO_POPOVER[tool] && popTool!==tool){
+        popTool = tool;
+        renderToolPop();
+      } else {
+        setTool(null);
+      }
+      return;
+    }
+    if(tool==='stamp' && !activeStamp) activeStamp = allStamps()[0];
+    setTool(tool);
+    popTool = NO_POPOVER[tool] ? null : tool;
+    renderToolPop();
+  }
+
+  function renderStampList(){ if(popTool==='stamp') renderToolPop(); }
+
+  function renderStampAdmin(){
+    const box = document.getElementById('stampAdminList');
+    box.innerHTML='';
+    if(!customStamps.length){
+      box.innerHTML = '<span style="font-size:11px;color:#9aa0a8;">登録したスタンプはまだありません</span>';
+      return;
+    }
+    customStamps.forEach((s,i)=>{
+      const b=document.createElement('button');
+      b.textContent = s + ' ✕';
+      b.title = '削除';
+      b.style.cssText='background:#fdf1ee;color:#b3452f;border:1px solid #e6c3ba;border-radius:3px;padding:5px 8px;font-size:12px;cursor:pointer;font-family:\'Noto Sans JP\',sans-serif;';
+      b.addEventListener('click', ()=>{
+        customStamps.splice(i,1);
+        if(activeStamp===s) setTool(null);
+        renderStampAdmin();
+        renderStampList();
+        schedulePersist();
+      });
+      box.appendChild(b);
+    });
+  }
+
+  // ---------- rendering: view mode ----------
+  function renderStage(){
+    const wrap = document.getElementById('stageWrap');
+    const viewport = document.getElementById('slideViewport');
+    const imgCur = document.getElementById('stageImgCur');
+    const emptyMsg = document.getElementById('emptyMsg');
+    const counter = document.getElementById('counterLabel');
+    resetSlideLayers();
+
+    if(pages.length === 0){
+      viewport.style.display='none';
+      emptyMsg.style.display='block';
+      wrap.classList.add('empty');
+      document.getElementById('annoBar').classList.remove('show');
+      counter.textContent = '0 / 0';
+      document.getElementById('infoTempo').textContent='–';
+      document.getElementById('infoBeats').textContent='–';
+      document.getElementById('infoMeasures').textContent='–';
+      return;
+    }
+    wrap.classList.remove('empty');
+    emptyMsg.style.display='none';
+    viewport.style.display='block';
+    document.getElementById('annoBar').classList.add('show');
+    const p = pages[currentIndex];
+    if(imgCur.src !== p.image) imgCur.src = p.image;
+    const two = twoPageActive();
+    // right-hand page of the spread
+    if(two && currentIndex < pages.length-1){
+      const imgNext = document.getElementById('stageImgNext');
+      if(imgNext.src !== pages[currentIndex+1].image) imgNext.src = pages[currentIndex+1].image;
+    }
+    counter.textContent = two && currentIndex < pages.length-1
+      ? (currentIndex+1)+'-'+(currentIndex+2)+' / '+pages.length
+      : (currentIndex+1)+' / '+pages.length;
+    document.getElementById('spreadBtn').innerHTML =
+      two ? '<span class="ic">📖</span>2ページ' : '<span class="ic">📄</span>1ページ';
+    document.getElementById('infoTempo').textContent = p.tempo || '未設定';
+    document.getElementById('infoBeats').textContent = p.beats || 4;
+    const left = remainingMeasures(p, startMeasure);
+    document.getElementById('infoMeasures').textContent =
+      !p.measures ? '未設定'
+      : (startMeasure > 1 ? p.measures + '（' + startMeasure + '小節目から 残り' + left + '）'
+                          : p.measures);
+    if(imgCur.complete && imgCur.naturalWidth){ layoutStage(); refreshAnno(); }
+  }
+
+  function renderBookmarks(){
+    const row = document.getElementById('bookmarkRow');
+    const fsBar = document.getElementById('fsBookmarkBar');
+    const marked = pages.map((p,i)=>({p,i})).filter(x => x.p.symbol && x.p.symbol.trim().length>0);
+    if(marked.length===0){
+      row.innerHTML = '<div class="bookmark-empty">記号を登録すると、ここにジャンプボタンが表示されます</div>';
+      fsBar.innerHTML = '';
+      fsBar.classList.remove('has-marks');
+      return;
+    }
+    row.innerHTML = '';
+    fsBar.innerHTML = '';
+    fsBar.classList.add('has-marks');
+    marked.forEach(({p,i})=>{
+      const label = p.symbol + '  (' + (i+1)
+        + (p.symbolMeasure ? '・' + p.symbolMeasure + '小節' : '') + ')';
+      const chip = document.createElement('button');
+      chip.className = 'bookmark-chip' + (i===currentIndex ? ' current' : '');
+      chip.textContent = label;
+      chip.addEventListener('click', ()=> jumpTo(i));
+      row.appendChild(chip);
+
+      const fsChip = document.createElement('button');
+      fsChip.className = (i===currentIndex ? 'current' : '');
+      fsChip.textContent = p.symbol + (p.symbolMeasure ? '・'+p.symbolMeasure : '');
+      fsChip.addEventListener('click', ()=> jumpTo(i));
+      fsBar.appendChild(fsChip);
+    });
+  }
+
+  function renderControls(){
+    const atFirst = currentIndex<=0;
+    const atLast = currentIndex>=pages.length-1;
+    const none = pages.length===0;
+    const playDisabled = none || (atLast && playState==='stopped');
+    const pairs = [
+      ['btnFirst','fsBtnFirst', none || atFirst],
+      ['btnPrev','fsBtnPrev', none || atFirst],
+      ['btnNext','fsBtnNext', none || atLast],
+      ['btnPlay','fsBtnPlay', playDisabled],
+      ['btnPause','fsBtnPause', playState!=='playing']
+    ];
+    pairs.forEach(([a,bId,dis])=>{
+      document.getElementById(a).disabled = dis;
+      document.getElementById(bId).disabled = dis;
+    });
+    document.getElementById('btnPlay').classList.toggle('active', playState==='playing');
+    document.getElementById('fsBtnPlay').classList.toggle('active', playState==='playing');
+    document.getElementById('fullscreenBtn').disabled = none;
+    document.body.classList.toggle('playing', playState==='playing');
+    updateTempoDisplay();
+  }
+
+  // Shows the tempo of the current page, scaled by the live multiplier while playing.
+  function updateTempoDisplay(){
+    const el = document.getElementById('tempoDisplay');
+    if(!el) return;
+    if(!pages.length){ el.textContent = '♩=–'; return; }
+    const base = Number(pages[currentIndex].tempo) || 0;
+    if(base<=0){ el.textContent = '♩=—'; return; }
+    const shown = Math.round(base * (playState==='playing' ? tempoScale : 1));
+    el.textContent = '♩=' + shown + (playState==='playing' && tempoScale!==1 ? '*' : '');
+  }
+
+  function renderAll(){
+    renderStage();
+    renderBookmarks();
+    renderControls();
+  }
+
+  // ---------- playback ----------
+  function setProgressWidth(pct){
+    document.getElementById('progressFill').style.width = pct + '%';
+    document.getElementById('fsProgressFill').style.width = pct + '%';
+  }
+
+  function startProgressAnim(durationMs, startOffsetMs){
+    const start = performance.now() - startOffsetMs;
+    function step(now){
+      const elapsed = now - start;
+      const pct = Math.min(100, (elapsed/durationMs)*100);
+      setProgressWidth(pct);
+      if(pct < 100 && playState==='playing'){
+        progressAnimId = requestAnimationFrame(step);
+      }
+    }
+    progressAnimId = requestAnimationFrame(step);
+  }
+
+  function scheduleAutoTurn(msRemaining){
+    const p = pages[currentIndex];
+    const full = pageDurationMs(p, startMeasure);
+    if(full === null){
+      // missing tempo/measures data: can't auto turn this page, stop and inform the user
+      playState = 'stopped';
+      setProgressWidth(0);
+      renderControls();
+      alert('このページはテンポまたは小節数が未設定のため、自動でめくれません。「楽譜を編集」からこのページの情報を入力してください。');
+      return;
+    }
+    const useMs = (msRemaining != null) ? msRemaining : full;
+    turnStartedAt = Date.now();
+    startProgressAnim(full, full-useMs);
+
+    const changeMs = changeTimeSec * 1000;
+    const hasNext = currentIndex < pages.length - 1;
+    if(hasNext && changeMs > 0){
+      const timeUntilSlideStart = useMs - changeMs;
+      if(timeUntilSlideStart > 0){
+        slideTimerId = setTimeout(()=> beginSlideAnimation(changeMs), timeUntilSlideStart);
+      } else {
+        // we're resuming already inside what would have been the slide window
+        beginSlideAnimation(Math.max(useMs, 16));
+      }
+    }
+
+    mainTimerId = setTimeout(()=>{
+      finalizeAutoTurn();
+    }, useMs);
+  }
+
+  function beginSlideAnimation(durationMs){
+    if(currentIndex >= pages.length-1) return;
+    const two = twoPageActive();
+    const layerCur   = document.getElementById('layerCur');
+    const layerNext  = document.getElementById('layerNext');
+    const layerAfter = document.getElementById('layerAfter');
+
+    // Prepare the incoming page. In one-page mode that's page+1 arriving from the
+    // right. In two-page mode page+1 is already on screen, so the page arriving
+    // from the right is page+2 — hence the third layer.
+    const prep = (imgId, canvasId, layerEl, idx)=>{
+      if(idx >= pages.length){ layerEl.style.display='none'; return; }
+      const img = document.getElementById(imgId);
+      if(img.src !== pages[idx].image) img.src = pages[idx].image;
+      layerEl.style.display='flex';
+      const draw = ()=>{
+        const cv = document.getElementById(canvasId);
+        if(layoutCanvas(img, layerEl, cv)) drawAnnotations(cv, pages[idx]);
+      };
+      if(img.complete && img.naturalWidth) draw(); else img.onload = draw;
+    };
+
+    prep('stageImgNext','annoNext', layerNext, currentIndex+1);
+    if(two) prep('stageImgAfter','annoAfter', layerAfter, currentIndex+2);
+
+    const ax = slideAxis();
+    layerCur.style.transition='none';   layerCur.style.transform='translate'+ax+'(0%)';
+    layerNext.style.transition='none';  layerNext.style.transform='translate'+ax+'(100%)';
+    if(two){ layerAfter.style.transition='none'; layerAfter.style.transform='translateX(200%)'; }
+    void layerNext.offsetWidth; // force reflow so the transition below animates
+
+    requestAnimationFrame(()=>{
+      const t = 'transform ' + durationMs + 'ms linear';
+      layerCur.style.transition = t;
+      layerNext.style.transition = t;
+      layerCur.style.transform='translate'+ax+'(-100%)';
+      layerNext.style.transform='translate'+ax+'(0%)';
+      if(two && currentIndex+2 < pages.length){
+        layerAfter.style.transition = t;
+        layerAfter.style.transform='translateX(100%)';
+      }
+    });
+  }
+
+  function finalizeAutoTurn(){
+    clearTimer();
+    if(currentIndex >= pages.length-1){
+      playState='stopped';
+      tempoScale = 1;   // live tempo change is per-session
+      resetSlideLayers();
+      setProgressWidth(0);
+      renderControls();
+      return;
+    }
+    currentIndex++;
+    startMeasure = 1;
+    remainingMs=null;
+    renderAll(); // re-renders the stage with the new current page and resets the slide layers
+    if(playState==='playing'){
+      scheduleAutoTurn(null);
+    } else {
+      setProgressWidth(0);
+    }
+  }
+
+  function resetProgressBar(){
+    clearTimer();
+    setProgressWidth(0);
+  }
+
+  function goToIndex(newIndex, keepPlaying, fromMeasure){
+    if(newIndex<0 || newIndex>=pages.length) return;
+    clearTimer();
+    remainingMs = null;
+    currentIndex = newIndex;
+    startMeasure = Math.max(1, Number(fromMeasure) || 1);
+    resetProgressBar();
+    renderAll();
+    if(keepPlaying && playState==='playing'){
+      if(currentIndex >= pages.length-1){
+        playState='stopped';
+        renderControls();
+      } else {
+        scheduleAutoTurn(null);
+      }
+    }
+  }
+
+  function goPrev(){
+    goToIndex(currentIndex-1, true);
+  }
+  function jumpTo(i){
+    // start at the symbol's measure, not the top of the page
+    const m = Number(pages[i] && pages[i].symbolMeasure) || 1;
+    goToIndex(i, true, m);
+  }
+  function goFirst(){
+    goToIndex(0, true);
+  }
+
+  function handlePlay(){
+    if(pages.length===0) return;
+    if(playState==='playing') return;
+    if(currentIndex>=pages.length-1) return;
+    playState='playing';
+    scheduleAutoTurn(remainingMs);
+    remainingMs=null;
+    renderControls();
+  }
+
+  // Live tempo change during playback. Rescales the currently running turn so the
+  // page still turns at the right musical moment, just faster/slower from now on.
+  const TEMPO_STEP = 0.05;   // ±5% per tap
+  function changeTempo(dir){
+    if(playState!=='playing') return;
+    const p = pages[currentIndex];
+    const full = pageDurationMs(p, startMeasure);      // at the OLD scale
+    let elapsed = 0;
+    if(full !== null && turnStartedAt !== null){
+      elapsed = Math.min(full, Date.now() - turnStartedAt);
+    }
+    const oldScale = tempoScale;
+    tempoScale = Math.min(3, Math.max(0.25, tempoScale + dir*TEMPO_STEP));
+    if(tempoScale === oldScale){ updateTempoDisplay(); return; }
+    // remaining wall-clock time shrinks/grows by the inverse tempo ratio
+    const ratio = oldScale / tempoScale;
+    let remain = (full!==null) ? (full - elapsed) * ratio : null;
+    clearTimer();
+    resetSlideLayers();
+    // reschedule from the current position with the rescaled remaining time
+    scheduleAutoTurn(remain);
+    updateTempoDisplay();
+  }
+  function handlePause(){
+    if(playState!=='playing') return;
+    const p = pages[currentIndex];
+    const full = pageDurationMs(p, startMeasure);
+    if(full !== null && turnStartedAt !== null){
+      const elapsed = Date.now()-turnStartedAt;
+      remainingMs = Math.max(0, full-elapsed);
+    }
+    clearTimer();
+    resetSlideLayers(); // snap back to a clean single-page view if paused mid-slide
+    playState='paused';
+    renderControls();
+  }
+
+  // ---------- edit mode ----------
+  function renderEditList(){
+    const list = document.getElementById('editList');
+    if(pages.length===0){
+      list.innerHTML = '<div class="empty-edit">まだページがありません。<br>上の「撮影して追加」から楽譜を1ページずつ登録してください。</div>';
+      return;
+    }
+    list.innerHTML='';
+    pages.forEach((p,i)=>{
+      const card = document.createElement('div');
+      card.className='page-card';
+      card.innerHTML = `
+        <img src="${p.image}">
+        <div class="meta">
+          <div class="row1">
+            <span class="idx">ページ ${i+1}</span>
+            <div class="order-btns">
+              <button data-act="up" ${i===0?'disabled':''}>↑</button>
+              <button data-act="down" ${i===pages.length-1?'disabled':''}>↓</button>
+              <button class="del-btn" data-act="del">削除</button>
+            </div>
+          </div>
+          <div class="field-grid">
+            <div><label>テンポ(BPM)</label><input type="number" data-field="tempo" value="${p.tempo||''}" min="1"></div>
+            <div><label>拍子</label><input type="number" data-field="beats" value="${p.beats||4}" min="1"></div>
+            <div><label>小節数</label><input type="number" data-field="measures" value="${p.measures||''}" min="1"></div>
+          </div>
+          <div class="symbol-field">
+            <label>記号</label>
+            <input type="text" data-field="symbol" value="${p.symbol||''}" placeholder="任意">
+            <label>小節</label>
+            <input type="number" data-field="symbolMeasure" value="${p.symbolMeasure||''}" placeholder="何小節目" min="1">
+          </div>
+        </div>
+      `;
+      card.querySelectorAll('input').forEach(inp=>{
+        inp.addEventListener('input', ()=>{
+          const field = inp.dataset.field;
+          pages[i][field] = inp.value;
+          schedulePersist();
+        });
+      });
+      card.querySelectorAll('button[data-act]').forEach(btn=>{
+        btn.addEventListener('click', ()=>{
+          const act = btn.dataset.act;
+          if(act==='del'){
+            if(confirm('このページを削除しますか？')){
+              const dead = pages.splice(i,1)[0];
+              if(dead && dead.image) URL.revokeObjectURL(dead.image);
+              if(currentIndex>=pages.length) currentIndex=Math.max(0,pages.length-1);
+              renderEditList();
+              renderAll();
+              schedulePersist();
+            }
+          } else if(act==='up' && i>0){
+            [pages[i-1],pages[i]]=[pages[i],pages[i-1]];
+            renderEditList(); schedulePersist();
+          } else if(act==='down' && i<pages.length-1){
+            [pages[i+1],pages[i]]=[pages[i],pages[i+1]];
+            renderEditList(); schedulePersist();
+          }
+        });
+      });
+      list.appendChild(card);
+    });
+  }
+
+  function setEditMode(on){
+    editMode = on;
+    document.getElementById('editScreen').style.display = on ? 'flex' : 'none';
+    document.getElementById('viewScreen').style.display = on ? 'none' : 'flex';
+    const tog = document.getElementById('modeToggleBtn');
+    tog.innerHTML = on ? '<span class="ic">✅</span>完了' : '<span class="ic">📷</span>編集';
+    tog.title = on ? '完了して閲覧' : '楽譜を編集';
+    if(on){
+      if(playState==='playing') handlePause();
+      exitFullscreen();
+      renderEditList();
+    } else {
+      renderAll();
+    }
+  }
+
+  // ---------- history restore helpers ----------
+  // Clear the current pages but keep history/export records intact.
+  async function clearPagesOnly(){
+    pages.forEach(p=>{ if(p.image) URL.revokeObjectURL(p.image); });
+    pages = [];
+    currentIndex = 0;
+    startMeasure = 1;
+    remainingMs = null;
+    playState = 'stopped';
+    clearTimer();
+    const db = await idb();
+    const t = db.transaction('pages','readwrite');
+    t.objectStore('pages').clear();
+    await txDone(t);
+  }
+
+  // Add a single image file as one page (no metadata modal; used by restore).
+  // applyImport fills in tempo/measures/annotations afterwards by hash.
+  async function importImageFile(file){
+    const hash = 'img:' + await hashBlob(file);
+    const blob = await normalizeImage(file);
+    pages.push({ id: uid(), blob, image: URL.createObjectURL(blob),
+                 hash, srcName: baseName(file.name),
+                 tempo:'', beats:4, measures:'', symbol:'', symbolMeasure:'',
+                 annotations: [] });
+    if(currentIndex >= pages.length) currentIndex = pages.length-1;
+    renderAll();
+    schedulePersist();
+  }
+
+  // ---------- capture flow ----------
+  function openCaptureModal(cap){
+    pendingCapture = cap;
+    document.getElementById('capturePreview').src = cap.url;
+    // pre-fill tempo/beats from previous page for convenience
+    const last = pages[pages.length-1];
+    document.getElementById('inputTempo').value = last ? (last.tempo||'') : '';
+    document.getElementById('inputBeats').value = last ? (last.beats||4) : 4;
+    document.getElementById('inputMeasures').value = '';
+    document.getElementById('inputSymbol').value = '';
+    document.getElementById('inputSymbolMeasure').value = '';
+    document.getElementById('captureModal').classList.add('show');
+  }
+  function closeCaptureModal(){
+    document.getElementById('captureModal').classList.remove('show');
+    if(pendingCapture && pendingCapture.url && !pendingCapture.kept){
+      URL.revokeObjectURL(pendingCapture.url);
+    }
+    pendingCapture = null;
+    document.getElementById('cameraInput').value = '';
+  }
+
+  document.getElementById('captureTriggerBtn').addEventListener('click', ()=>{
+    document.getElementById('cameraInput').click();
+  });
+  document.getElementById('cameraInput').addEventListener('change', async (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    const btn = document.getElementById('captureTriggerBtn');
+    const label = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳</span>処理中…';
+    try{
+      // Hash the ORIGINAL file, not the resized render: the render depends on the
+      // resolution setting, so hashing it would break matching between devices
+      // that chose different resolutions.
+      const hash = 'img:' + await hashBlob(file);
+      const blob = await normalizeImage(file);
+      openCaptureModal({ blob, hash, url: URL.createObjectURL(blob), name: file.name });
+    }catch(err){
+      console.error(err);
+      alert('画像の読み込みに失敗しました。もう一度お試しください。');
+      document.getElementById('cameraInput').value='';
+    }finally{
+      btn.disabled = false;
+      btn.innerHTML = label;
+    }
+  });
+  document.getElementById('bulkTempoApply').addEventListener('click', ()=>{
+    const v = document.getElementById('bulkTempoInput').value;
+    const t = Number(v);
+    if(!t || t<=0){ alert('テンポ（BPM）を入力してください。'); return; }
+    if(!pages.length){ alert('先に楽譜を追加してください。'); return; }
+    if(!confirm('全'+pages.length+'ページのテンポを ♩='+t+' に変更します。よろしいですか？')) return;
+    pages.forEach(p=>{ p.tempo = String(t); });
+    renderEditList();
+    renderAll();
+    schedulePersist();
+    document.getElementById('bulkTempoInput').value='';
+    alert('全ページのテンポを ♩='+t+' に変更しました。');
+  });
+
+  document.getElementById('pdfTriggerBtn').addEventListener('click', ()=>{
+    document.getElementById('pdfInput').click();
+  });
+  document.getElementById('pdfInput').addEventListener('change', async (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    try{
+      if(pages.length){
+        const replace = confirm('新しい楽譜に置き換えますか？\n\n「OK」= 今の楽譜を閉じて置き換え\n「キャンセル」= 今の楽譜に追加');
+        if(replace){ await saveHistorySnapshot(); await clearPagesOnly(); }
+      }
+      await importPdf(file);
+    }
+    catch(err){ console.error(err); setPdfProgress(null); alert('PDFの取り込みに失敗しました（'+(err.message||err)+'）'); }
+    finally{ e.target.value=''; }
+  });
+
+  function renderResSelect(){
+    const sel = document.getElementById('resSelect');
+    sel.innerHTML='';
+    RES_OPTIONS.forEach(o=>{
+      const op=document.createElement('option');
+      op.value=o.v; op.textContent=o.label;
+      if(o.v===maxEdge) op.selected=true;
+      sel.appendChild(op);
+    });
+  }
+  document.getElementById('dirSelect').addEventListener('change', (e)=>{
+    scrollVertical = (e.target.value === 'y');
+    const wasPlaying = playState==='playing';
+    if(wasPlaying) handlePause();
+    renderAll();
+    requestAnimationFrame(refreshAnno);
+    if(wasPlaying) handlePlay();
+    schedulePersist();
+  });
+
+  document.getElementById('resSelect').addEventListener('change', (e)=>{
+    maxEdge = parseInt(e.target.value,10) || 1600;
+    schedulePersist();
+  });
+
+  document.getElementById('modalCancelBtn').addEventListener('click', closeCaptureModal);
+  document.getElementById('modalSaveBtn').addEventListener('click', ()=>{
+    if(!pendingCapture) return;
+    const tempo = document.getElementById('inputTempo').value;
+    const beats = document.getElementById('inputBeats').value || 4;
+    const measures = document.getElementById('inputMeasures').value;
+    const symbol = document.getElementById('inputSymbol').value.trim();
+    const symbolMeasure = document.getElementById('inputSymbolMeasure').value;
+    pendingCapture.kept = true;   // keep the object URL alive for display
+    pages.push({ id: uid(), blob: pendingCapture.blob, image: pendingCapture.url,
+                 hash: pendingCapture.hash, srcName: baseName(pendingCapture.name),
+                 tempo, beats, measures, symbol, symbolMeasure,
+                 annotations: [] });
+    closeCaptureModal();
+    renderEditList();
+    renderAll();
+    schedulePersist();
+    saveHistorySnapshot().catch(e=>console.error('history save failed', e));
+  });
+
+  // ---------- controls ----------
+  document.getElementById('btnFirst').addEventListener('click', goFirst);
+  document.getElementById('btnPrev').addEventListener('click', goPrev);
+  document.getElementById('btnNext').addEventListener('click', ()=>goToIndex(currentIndex+1, playState==='playing'));
+  document.getElementById('btnPlay').addEventListener('click', handlePlay);
+  document.getElementById('btnPause').addEventListener('click', handlePause);
+  document.getElementById('tempoUp').addEventListener('click', ()=> changeTempo(+1));
+  document.getElementById('tempoDown').addEventListener('click', ()=> changeTempo(-1));
+  document.getElementById('modeToggleBtn').addEventListener('click', ()=> setEditMode(!editMode));
+
+  // ---------- fullscreen ----------
+  let nativeFsRequested = false;
+
+  function enterFullscreen(){
+    if(pages.length===0) return;
+    document.body.classList.add('fs-mode');
+    requestAnimationFrame(refreshAnno);
+    // Also try the native Fullscreen API to hide the browser chrome.
+    // Not supported on iPhone Safari, so the CSS overlay above is the real mechanism.
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if(req){
+      try{
+        const r = req.call(el);
+        if(r && r.catch) r.catch(()=>{});
+        nativeFsRequested = true;
+      }catch(e){ /* CSS overlay still works */ }
+    }
+  }
+
+  function exitFullscreen(){
+    document.body.classList.remove('fs-mode');
+    requestAnimationFrame(refreshAnno);
+    if(nativeFsRequested){
+      nativeFsRequested = false;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if(exit && (document.fullscreenElement || document.webkitFullscreenElement)){
+        try{
+          const r = exit.call(document);
+          if(r && r.catch) r.catch(()=>{});
+        }catch(e){ /* ignore */ }
+      }
+    }
+  }
+
+  document.getElementById('fullscreenBtn').addEventListener('click', enterFullscreen);
+  document.getElementById('fsExitBtn').addEventListener('click', exitFullscreen);
+
+  // keep CSS overlay in sync if the user leaves native fullscreen with Esc / system gesture
+  ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>{
+    document.addEventListener(ev, ()=>{
+      const active = document.fullscreenElement || document.webkitFullscreenElement;
+      if(!active && nativeFsRequested){
+        nativeFsRequested = false;
+        document.body.classList.remove('fs-mode');
+        requestAnimationFrame(refreshAnno);
+      }
+    });
+  });
+
+  document.addEventListener('keydown', (e)=>{
+    if(e.key === 'Escape' && document.body.classList.contains('fs-mode')) exitFullscreen();
+  });
+
+  // fullscreen cluster mirrors the main controls
+  document.getElementById('fsBtnFirst').addEventListener('click', goFirst);
+  document.getElementById('fsBtnPrev').addEventListener('click', goPrev);
+  document.getElementById('fsBtnNext').addEventListener('click', ()=>goToIndex(currentIndex+1, playState==='playing'));
+  document.getElementById('fsBtnPlay').addEventListener('click', handlePlay);
+  document.getElementById('fsBtnPause').addEventListener('click', handlePause);
+
+  // ---------- annotation interaction ----------
+  // Both the left and right page of a spread are drawable, so the handlers are
+  // bound per-canvas with the page index they represent.
+  let drawingCanvas = null;
+  let movingAnn = null;      // annotation being dragged
+  let moveLastPt = null;     // last relative point during a drag
+
+  function bindAnnoCanvas(canvasId, offset){
+    const cv = document.getElementById(canvasId);
+
+    cv.addEventListener('pointerdown', (e)=>{
+      if(!activeTool || !pages.length) return;
+      const idx = currentIndex + offset;
+      if(idx >= pages.length) return;
+      if(offset>0 && !twoPageActive()) return;   // right page only exists in spread mode
+      e.preventDefault();
+      const pt = canvasPoint(e, cv);
+      const page = pages[idx];
+      if(!page.annotations) page.annotations = [];
+
+      if(activeTool==='pen' || activeTool==='marker'){
+        drawing = true; drawingCanvas = cv;
+        cv.setPointerCapture(e.pointerId);
+        curStroke = (activeTool==='pen')
+          ? { type:'stroke', pts:[pt], c:inkColor, w:penWidth }
+          : { type:'marker', pts:[pt], c:markerColor };
+        page.annotations.push(curStroke);
+        refreshAnno();
+      } else if(activeTool==='text'){
+        const t = prompt('テキストを入力してください');
+        if(t && t.trim()){
+          page.annotations.push({ type:'text', text:t.trim(), x:R4(pt[0]), y:R4(pt[1]), c:inkColor, s:textSize });
+          refreshAnno();
+          schedulePersist();
+        }
+      } else if(activeTool==='eraser'){
+        drawing = true; drawingCanvas = cv;
+        cv.setPointerCapture(e.pointerId);
+        if(eraseAt(pt, idx)) refreshAnno();
+      } else if(activeTool==='move'){
+        const hit = annAt(pt, idx);
+        if(hit){
+          drawing = true; drawingCanvas = cv;
+          movingAnn = hit; moveLastPt = pt;
+          document.body.classList.add('dragging');
+          cv.setPointerCapture(e.pointerId);
+        }
+      } else if(activeTool==='stamp' && activeStamp){
+        page.annotations.push({ type:'stamp', text:activeStamp, x:R4(pt[0]), y:R4(pt[1]), c:inkColor, s:stampSize });
+        refreshAnno();
+        schedulePersist();
+      }
+    });
+
+    cv.addEventListener('pointermove', (e)=>{
+      if(!drawing || drawingCanvas!==cv) return;
+      e.preventDefault();
+      const idx = currentIndex + offset;
+      const pt = canvasPoint(e, cv);
+      if((activeTool==='pen' || activeTool==='marker') && curStroke){
+        const last = curStroke.pts[curStroke.pts.length-1];
+        if(!last || Math.hypot(pt[0]-last[0], pt[1]-last[1]) >= MIN_STEP){
+          curStroke.pts.push(pt);
+          refreshAnno();
+        }
+      } else if(activeTool==='eraser'){
+        if(eraseAt(pt, idx)) refreshAnno();
+      } else if(activeTool==='move' && movingAnn){
+        moveAnnotation(movingAnn, pt[0]-moveLastPt[0], pt[1]-moveLastPt[1]);
+        moveLastPt = pt;
+        refreshAnno();
+      }
+    });
+
+    const end = (e)=>{
+      if(!drawing || drawingCanvas!==cv) return;
+      drawing = false;
+      if(curStroke){ compactStroke(curStroke); refreshAnno(); }
+      curStroke = null; drawingCanvas = null;
+      if(movingAnn){ movingAnn = null; moveLastPt = null; document.body.classList.remove('dragging'); }
+      if(e && e.pointerId != null && cv.hasPointerCapture(e.pointerId)){
+        cv.releasePointerCapture(e.pointerId);
+      }
+      schedulePersist();
+    };
+    cv.addEventListener('pointerup', end);
+    cv.addEventListener('pointercancel', end);
+  }
+
+  bindAnnoCanvas('annoCur', 0);
+  bindAnnoCanvas('annoNext', 1);
+
+  ['pen','marker','text','stamp','move','eraser'].forEach(t=>{
+    document.getElementById(TOOL_BTN[t]).addEventListener('click', ()=> toolButtonClick(t));
+  });
+
+  document.getElementById('popClose').addEventListener('click', closePop);
+  document.getElementById('addStampBtn').addEventListener('click', ()=>{
+    const inp = document.getElementById('newStampInput');
+    const v = inp.value.trim();
+    if(!v) return;
+    if(allStamps().includes(v)){
+      alert('「'+v+'」は既に登録されています。');
+      return;
+    }
+    customStamps.push(v);
+    inp.value='';
+    renderStampAdmin();
+    renderStampList();
+    schedulePersist();
+  });
+  document.getElementById('newStampInput').addEventListener('keydown', (e)=>{
+    if(e.key==='Enter') document.getElementById('addStampBtn').click();
+  });
+
+  // keep annotations aligned when the stage size changes
+  window.addEventListener('resize', refreshAnno);
+  document.getElementById('stageImgCur').addEventListener('load', refreshAnno);
+  ['stageImgNext','stageImgAfter'].forEach(id=>{
+    document.getElementById(id).addEventListener('load', refreshAnno);
+  });
+
+  // ---------- two-page toggle ----------
+  document.getElementById('spreadBtn').addEventListener('click', ()=>{
+    const wasPlaying = playState==='playing';
+    if(wasPlaying) handlePause();
+    spreadOverride = !twoPageActive();
+    renderAll();
+    requestAnimationFrame(refreshAnno);
+    if(wasPlaying) handlePlay();
+  });
+
+  function onOrientationChange(){
+    document.body.classList.toggle('landscape', isLandscape());
+    // rotating re-arms the automatic behaviour: landscape = spread by default
+    spreadOverride = null;
+    const wasPlaying = playState==='playing';
+    if(wasPlaying) handlePause();
+    renderAll();
+    requestAnimationFrame(refreshAnno);
+    if(wasPlaying) handlePlay();
+  }
+  const mqLandscape = window.matchMedia('(orientation: landscape)');
+  if(mqLandscape.addEventListener) mqLandscape.addEventListener('change', onOrientationChange);
+  else if(mqLandscape.addListener) mqLandscape.addListener(onOrientationChange);
+
+  // ================= EXPORT / IMPORT (step 3) =================
+  function buildExport(){
+    return {
+      app:'score-turner',
+      schemaVersion:SCHEMA_VERSION,
+      exportedAt:new Date().toISOString(),
+      settings:{ changeTimeSec, customStamps:customStamps.slice(), maxEdge, scrollVertical },
+      score:{
+        pages: pages.map((p,i)=>({
+          index:i,
+          sourceId:p.hash||null,
+          imageHash:p.hash||null,
+          tempo:p.tempo, beats:p.beats, measures:p.measures, symbol:p.symbol,
+          symbolMeasure:p.symbolMeasure,
+          annotations:p.annotations||[]
+        }))
+      }
+    };
+  }
+
+  // ================= FILE HISTORY =================
+  // We cannot store or re-open a local file path (browser security), so a history
+  // entry keeps the metadata + annotations + the image hashes. Restoring means:
+  // pick the same file again -> hashes matched -> annotations restored exactly.
+  const HISTORY_LIMIT = 30;
+
+  async function historyAll(){
+    const rows = await idbAll('history');
+    return rows.sort((a,b)=> (b.savedAt||'').localeCompare(a.savedAt||''));
+  }
+  async function historyPut(entry){
+    const db = await idb();
+    const t = db.transaction('history','readwrite');
+    const st = t.objectStore('history');
+    st.put(entry);
+    await txDone(t);
+    // trim to the newest HISTORY_LIMIT
+    const rows = await historyAll();
+    if(rows.length > HISTORY_LIMIT){
+      const db2 = await idb();
+      const t2 = db2.transaction('history','readwrite');
+      rows.slice(HISTORY_LIMIT).forEach(r=> t2.objectStore('history').delete(r.id));
+      await txDone(t2);
+    }
+  }
+  async function historyDelete(id){
+    const db = await idb();
+    const t = db.transaction('history','readwrite');
+    t.objectStore('history').delete(id);
+    await txDone(t);
+  }
+
+  // A stable key for "the same score": the sorted set of page source hashes.
+  function scoreSignature(){
+    return pages.map(p=>p.hash||'').join('|');
+  }
+
+  // Save (or update) the current score in history. Called whenever data changes.
+  async function saveHistorySnapshot(){
+    if(!pages.length) return;
+    const sig = scoreSignature();
+    const rows = await historyAll();
+    const existing = rows.find(r=>r.signature===sig);
+    const name = (pages.find(p=>p.srcName)||{}).srcName || '楽譜';
+    const entry = {
+      id: existing ? existing.id : ('h'+Date.now()+Math.random().toString(36).slice(2,6)),
+      signature: sig,
+      name,
+      pageCount: pages.length,
+      savedAt: new Date().toISOString(),
+      data: buildExport()          // metadata + annotations, no image bytes
+    };
+    await historyPut(entry);
+  }
+
+  let historyRestoreEntry = null;   // entry awaiting its file re-selection
+
+  async function renderHistoryList(){
+    const box = document.getElementById('historyList');
+    if(!box) return;
+    const rows = await historyAll();
+    if(!rows.length){
+      box.innerHTML = '<div style="font-size:12px;color:#8b8f96;padding:10px 2px;">まだ履歴はありません。楽譜を開くと自動で記録されます。</div>';
+      return;
+    }
+    box.innerHTML = '';
+    rows.forEach(r=>{
+      const marks = (r.data && r.data.score && r.data.score.pages)
+        ? r.data.score.pages.reduce((n,p)=>n+((p.annotations||[]).length),0) : 0;
+      const d = new Date(r.savedAt);
+      const when = d.getFullYear()+'/'+String(d.getMonth()+1).padStart(2,'0')+'/'+String(d.getDate()).padStart(2,'0')
+                 + ' ' + String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+      const row = document.createElement('div');
+      row.className = 'history-item';
+      row.innerHTML =
+        '<div class="hi-main">'
+        + '<div class="hi-name">'+ (r.name||'楽譜') +'</div>'
+        + '<div class="hi-sub">'+ r.pageCount +'ページ / 書き込み '+ marks +'件 ・ '+ when +'</div>'
+        + '</div>';
+      const open = document.createElement('button');
+      open.className = 'hi-open';
+      open.textContent = '開く';
+      open.addEventListener('click', ()=> startHistoryRestore(r));
+      const del = document.createElement('button');
+      del.className = 'hi-del';
+      del.textContent = '削除';
+      del.addEventListener('click', async ()=>{
+        if(confirm('この履歴を削除しますか？')){ await historyDelete(r.id); renderHistoryList(); }
+      });
+      row.appendChild(open); row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
+  function startHistoryRestore(entry){
+    if(pages.length && !confirm('現在開いている楽譜と置き換えます。よろしいですか？\n（現在の書き込みは自動で履歴に保存されます）')) return;
+    historyRestoreEntry = entry;
+    // prompt to reselect the same file
+    document.getElementById('historyModal').classList.remove('show');
+    document.getElementById('settingsModal').classList.remove('show');
+    document.getElementById('historyRestoreName').textContent = entry.name || '楽譜';
+    document.getElementById('historyRestoreModal').classList.add('show');
+  }
+
+
+  // A web page cannot inspect the user's Downloads folder, so "same name already
+  // exists" is tracked from the names this app has itself written.
+  async function usedExportNames(){
+    const rec = await idbGet('meta','exportNames');
+    return (rec && Array.isArray(rec.value)) ? rec.value : [];
+  }
+  async function rememberExportName(name){
+    const used = await usedExportNames();
+    if(!used.includes(name)) used.push(name);
+    const db = await idb();
+    const t = db.transaction('meta','readwrite');
+    t.objectStore('meta').put({ key:'exportNames', value: used.slice(-200) });
+    await txDone(t);
+  }
+  function todayStamp(){
+    const d = new Date();
+    return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  }
+  function defaultExportBase(){
+    const withName = pages.find(p=>p.srcName);
+    const src = withName ? withName.srcName : '楽譜';
+    return src + '-テンポ表現データ(' + todayStamp() + ')';
+  }
+  async function uniqueExportName(base){
+    const used = await usedExportNames();
+    if(!used.includes(base)) return base;
+    let x = 1;
+    while(used.includes(base + ' ver1.' + x)) x++;
+    return base + ' ver1.' + x;
+  }
+
+  let exportThen = null;   // optional callback to run after a successful export
+
+  async function openExportDialog(then){
+    exportThen = then || null;
+    const suggested = await uniqueExportName(defaultExportBase());
+    document.getElementById('exportNameInput').value = suggested;
+    document.getElementById('exportNameModal').classList.add('show');
+  }
+  function closeExportDialog(){
+    document.getElementById('exportNameModal').classList.remove('show');
+    exportThen = null;
+  }
+
+  async function doExport(rawName){
+    let name = sanitizeFileName(rawName) || defaultExportBase();
+    name = await uniqueExportName(name);      // re-check in case the typed name was used
+    const data = buildExport();
+    const json = JSON.stringify(data);
+    const blob = new Blob([json], {type:'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = name + '.json';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    await rememberExportName(name);
+    const kb = (json.length/1024).toFixed(1);
+    const marks = pages.reduce((n,p)=>n+((p.annotations||[]).length),0);
+    return { name, kb, marks };
+  }
+
+  document.getElementById('exportBtn').addEventListener('click', ()=> openExportDialog());
+  document.getElementById('exportNameCancel').addEventListener('click', closeExportDialog);
+  document.getElementById('exportNameOk').addEventListener('click', async ()=>{
+    const btn = document.getElementById('exportNameOk');
+    btn.disabled = true;
+    const then = exportThen;
+    try{
+      const r = await doExport(document.getElementById('exportNameInput').value);
+      closeExportDialog();
+      alert('書き出しました\n\n' + r.name + '.json（' + r.kb + ' KB）\n' +
+            '書き込み ' + r.marks + ' 件 / ' + pages.length + ' ページ\n' +
+            'スタンプ ' + customStamps.length + ' 件');
+      if(then) then();
+    }catch(e){
+      console.error(e);
+      alert('書き出しに失敗しました。');
+    }finally{
+      btn.disabled = false;
+    }
+  });
+
+  // ---- file history wiring ----
+  document.getElementById('historyBtn').addEventListener('click', ()=>{
+    renderHistoryList();
+    document.getElementById('historyModal').classList.add('show');
+  });
+  document.getElementById('historyClose').addEventListener('click', ()=>{
+    document.getElementById('historyModal').classList.remove('show');
+  });
+  document.getElementById('historyRestoreCancel').addEventListener('click', ()=>{
+    document.getElementById('historyRestoreModal').classList.remove('show');
+    historyRestoreEntry = null;
+  });
+  document.getElementById('historyPickPdf').addEventListener('click', ()=>{
+    const inp = document.getElementById('historyFileInput');
+    inp.accept = 'application/pdf,.pdf';
+    inp.click();
+  });
+  document.getElementById('historyPickImg').addEventListener('click', ()=>{
+    const inp = document.getElementById('historyFileInput');
+    inp.accept = 'image/*';
+    inp.click();
+  });
+  document.getElementById('historyFileInput').addEventListener('change', async (e)=>{
+    const file = e.target.files[0];
+    const entry = historyRestoreEntry;
+    if(!file || !entry){ e.target.value=''; return; }
+    document.getElementById('historyRestoreModal').classList.remove('show');
+    try{
+      // snapshot the current score before replacing it
+      if(pages.length) await saveHistorySnapshot();
+      // wipe the current pages (keep history + export-name records)
+      await clearPagesOnly();
+      // build fresh pages from the reselected file
+      const isPdf = /pdf$/i.test(file.type) || /\.pdf$/i.test(file.name);
+      // pull metadata from the first history page so the PDF modal is skipped
+      const hp = (entry.data && entry.data.score && entry.data.score.pages) || [];
+      const first = hp[0] || {};
+      const presetMeta = { tempo: first.tempo||'', beats: first.beats||4, measures: first.measures||'' };
+      if(isPdf) await importPdf(file, presetMeta);
+      else await importImageFile(file);
+      // now apply the saved annotations/settings by hash match
+      applyImport(entry.data);
+    }catch(err){
+      console.error(err);
+      alert('復元に失敗しました（'+(err.message||err)+'）');
+    }finally{
+      historyRestoreEntry = null;
+      e.target.value='';
+    }
+  });
+
+  document.getElementById('importBtn').addEventListener('click', ()=>{
+    document.getElementById('importInput').click();
+  });
+
+  document.getElementById('importInput').addEventListener('change', async (e)=>{
+    const file = e.target.files[0];
+    if(!file) return;
+    try{
+      const data = JSON.parse(await file.text());
+      applyImport(data);
+    }catch(err){
+      console.error(err);
+      alert('ファイルを読み込めませんでした。書き出したJSONファイルを選んでください。');
+    }finally{
+      e.target.value='';
+    }
+  });
+
+  function applyImport(data){
+    if(!data || data.app!=='score-turner' || !data.settings){
+      alert('このアプリの書き出しファイルではないようです。');
+      return;
+    }
+    if(data.schemaVersion > SCHEMA_VERSION){
+      if(!confirm('新しい形式のファイルです。読み込みを試みますか？')) return;
+    }
+
+    // --- settings (always safe to take) ---
+    if(typeof data.settings.changeTimeSec==='number'){
+      changeTimeSec = Math.min(10, Math.max(0, data.settings.changeTimeSec));
+    }
+    if(typeof data.settings.maxEdge==='number') maxEdge = data.settings.maxEdge;
+    if(typeof data.settings.scrollVertical==='boolean') scrollVertical = data.settings.scrollVertical;
+    let addedStamps = 0;
+    (data.settings.customStamps||[]).forEach(st=>{
+      if(typeof st==='string' && st && !allStamps().includes(st)){ customStamps.push(st); addedStamps++; }
+    });
+
+    // --- annotations, matched by image hash ---
+    const inPages = (data.score && data.score.pages) || [];
+    let matched=0, unmatched=[];
+    const byHash = new Map();
+    pages.forEach(p=>{ if(p.hash) byHash.set(p.hash, p); });
+
+    inPages.forEach(ip=>{
+      const sid = ip.sourceId || ip.imageHash;
+      const target = sid ? byHash.get(sid) : null;
+      if(target){ applyPageData(target, ip); matched++; }
+      else unmatched.push(ip);
+    });
+
+    let byIndex = 0;
+    if(unmatched.length && pages.length){
+      const ok = confirm(
+        unmatched.length+' ページ分の書き込みが、この端末の楽譜画像と一致しませんでした。\n\n'+
+        '（別の写真で撮り直した楽譜だと一致しません）\n\n'+
+        'ページ番号でひも付けますか？\n※書き込みの位置がズレる可能性があります。'
+      );
+      if(ok){
+        unmatched.forEach(ip=>{
+          const t = pages[ip.index];
+          if(t){ applyPageData(t, ip); byIndex++; }
+        });
+      }
+    }
+
+    renderStampList(); renderStampAdmin(); renderAll(); renderEditList();
+    schedulePersist();
+
+    alert(
+      '読み込みました。\n\n'+
+      '設定: ChangeTime '+changeTimeSec.toFixed(1)+'秒 / スタンプ '+addedStamps+'件を追加\n'+
+      '書き込み: ハッシュ一致 '+matched+'ページ'+
+      (byIndex? ' / ページ番号で '+byIndex+'ページ' : '')+
+      (unmatched.length && !byIndex ? '\n未適用: '+unmatched.length+'ページ' : '')
+    );
+  }
+
+  function applyPageData(target, ip){
+    if(Array.isArray(ip.annotations)) target.annotations = ip.annotations;
+    if(ip.tempo!==undefined && ip.tempo!=='') target.tempo = ip.tempo;
+    if(ip.beats!==undefined && ip.beats!=='') target.beats = ip.beats;
+    if(ip.measures!==undefined && ip.measures!=='') target.measures = ip.measures;
+    if(ip.symbol!==undefined) target.symbol = ip.symbol;
+    if(ip.symbolMeasure!==undefined) target.symbolMeasure = ip.symbolMeasure;
+  }
+
+  async function showStorageInfo(){
+    const el = document.getElementById('storageInfo');
+    if(!el) return;
+    let bytes = 0;
+    pages.forEach(p=>{ if(p.blob) bytes += p.blob.size; });
+    const marks = pages.reduce((n,p)=>n+((p.annotations||[]).length),0);
+    let txt = '端末内保存: '+pages.length+'ページ / 画像 '+(bytes/1048576).toFixed(1)+'MB / 書き込み '+marks+'件';
+    try{
+      if(navigator.storage && navigator.storage.estimate){
+        const est = await navigator.storage.estimate();
+        if(est && est.quota) txt += '（使用可能 '+(est.quota/1048576).toFixed(0)+'MB）';
+      }
+    }catch(e){}
+    el.textContent = txt;
+  }
+
+  // ---------- settings ----------
+  document.getElementById('settingsBtn').addEventListener('click', ()=>{
+    document.getElementById('changeTimeRange').value = changeTimeSec;
+    document.getElementById('changeTimeValueLabel').textContent = changeTimeSec.toFixed(1);
+    renderStampAdmin();
+    renderResSelect();
+    showStorageInfo();
+    document.getElementById('dirSelect').value = scrollVertical ? 'y' : 'x';
+    document.getElementById('settingsModal').classList.add('show');
+  });
+  document.getElementById('changeTimeRange').addEventListener('input', (e)=>{
+    changeTimeSec = parseFloat(e.target.value);
+    document.getElementById('changeTimeValueLabel').textContent = changeTimeSec.toFixed(1);
+    schedulePersist();
+  });
+  document.getElementById('settingsCloseBtn').addEventListener('click', ()=>{
+    document.getElementById('settingsModal').classList.remove('show');
+  });
+
+  // ---------- init ----------
+  // ---- startup: resume or wipe ----
+  async function wipeStoredData(){
+    pages.forEach(p=>{ if(p.image) URL.revokeObjectURL(p.image); });
+    pages = [];
+    currentIndex = 0;
+    startMeasure = 1;
+    remainingMs = null;
+    playState = 'stopped';
+    spreadOverride = null;
+    // settings back to factory defaults
+    changeTimeSec = 1;
+    customStamps = [];
+    maxEdge = 1600;
+    scrollVertical = false;
+    inkColor = DEFAULT_INK;
+    markerColor = MARKER_COLORS[0].v;
+    penWidth = PEN_WIDTHS[0].v;
+    textSize = STAMP_SIZE;
+    stampSize = STAMP_SIZE;
+    activeStamp = null;
+    setTool(null);
+    clearTimer();
+    const db = await idb();
+    const t = db.transaction(['pages','meta'],'readwrite');
+    t.objectStore('pages').clear();
+    // delete the settings record only: the export-name history is app history,
+    // not user data, and dropping it would restart ver numbering
+    t.objectStore('meta').delete('settings');
+    await txDone(t);
+    if(persistTimer){ clearTimeout(persistTimer); persistTimer = null; }
+    renderStampList();
+    renderStampAdmin();
+    renderAll();
+  }
+
+  function showResumeModal(){
+    let bytes = 0;
+    pages.forEach(p=>{ if(p.blob) bytes += p.blob.size; });
+    const marks = pages.reduce((n,p)=>n+((p.annotations||[]).length),0);
+    const src = (pages.find(p=>p.srcName)||{}).srcName;
+    document.getElementById('resumeInfo').innerHTML =
+      (src ? '<b>'+src+'</b><br>' : '') +
+      pages.length+' ページ / 画像 '+(bytes/1048576).toFixed(1)+'MB / 書き込み '+marks+' 件';
+    document.getElementById('resumeModal').classList.add('show');
+  }
+
+  document.getElementById('resumeYes').addEventListener('click', ()=>{
+    document.getElementById('resumeModal').classList.remove('show');
+  });
+  document.getElementById('resumeNo').addEventListener('click', ()=>{
+    document.getElementById('resumeModal').classList.remove('show');
+    document.getElementById('wipeModal').classList.add('show');
+  });
+  document.getElementById('wipeCancel').addEventListener('click', ()=>{
+    document.getElementById('wipeModal').classList.remove('show');
+    showResumeModal();                       // back out safely
+  });
+  document.getElementById('wipeSave').addEventListener('click', ()=>{
+    document.getElementById('wipeModal').classList.remove('show');
+    // wipe only after the file has actually been written
+    openExportDialog(async ()=>{
+      await wipeStoredData();
+      alert('保存されていた楽譜・書き込み・設定を削除しました。');
+    });
+  });
+  document.getElementById('wipeNoSave').addEventListener('click', async ()=>{
+    if(!confirm('保存せずに削除します。よろしいですか？\nこの操作は取り消せません。')) return;
+    document.getElementById('wipeModal').classList.remove('show');
+    await wipeStoredData();
+  });
+
+  (async function boot(){
+    try{
+      await loadFromDB();
+    }catch(e){
+      console.error('load failed', e);
+      alert('保存データの読み込みに失敗しました。空の状態で開始します。\n（プライベートモードでは保存できません）');
+    }
+    renderStampList();
+    renderStampAdmin();
+    document.body.classList.toggle('landscape', isLandscape());
+    renderAll();
+    window.addEventListener('beforeunload', ()=>{
+      if(persistTimer){ clearTimeout(persistTimer); persistAll().catch(()=>{}); }
+    });
+    if(pages.length) showResumeModal();
+  })();
+})();
+</script>
+</body>
+</html>
