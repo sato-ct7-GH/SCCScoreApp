@@ -98,7 +98,7 @@
     cursor:pointer;
   }
   header .tempo-btn:active{background:rgba(255,255,255,.28);}
-  body.playing header .tempo-btn{display:block;}
+  body.has-score header .tempo-btn{display:block;}
   header .head-actions{
     display:flex;
     gap:6px;
@@ -395,7 +395,7 @@
     border-radius:4px;
     padding:3px;
   }
-  body.fs-mode .fs-cluster{display:flex;}
+  body.has-score .fs-cluster{display:flex;}
 
   /* ---------- fullscreen cluster: exit always leads ----------
      "order:-1" puts the exit button before everything else regardless of the
@@ -407,7 +407,7 @@
   /* PORTRAIT: "次に" gets double WIDTH (the cluster is a horizontal row) */
   body.fs-mode:not(.landscape) #fsBtnNext{
     width:88px;
-    color:#e11d2e;
+    color:#000000;
     font-weight:700;
   }
 
@@ -495,7 +495,7 @@
   /* LANDSCAPE: "次に" gets double HEIGHT (the cluster is a vertical column) */
   body.landscape #fsBtnNext{
     height:68px;
-    color:#e11d2e;
+    color:#000000;
     font-weight:700;
   }
   body.landscape .anno-bar{
@@ -533,9 +533,15 @@
     width:22px;
     height:1px;
   }
-  /* the exit button only belongs to real fullscreen */
-  body:not(.fs-mode) .fs-cluster #fsExitBtn,
+  /* the exit/enter toggle lives in this slot at all times; the other five
+     buttons only make sense once actually in fullscreen, or in landscape
+     where they've always doubled as the primary controls */
   body:not(.fs-mode) .fs-cluster .divider{display:none;}
+  body:not(.fs-mode):not(.landscape) .fs-cluster #fsBtnFirst,
+  body:not(.fs-mode):not(.landscape) .fs-cluster #fsBtnPrev,
+  body:not(.fs-mode):not(.landscape) .fs-cluster #fsBtnPlay,
+  body:not(.fs-mode):not(.landscape) .fs-cluster #fsBtnPause,
+  body:not(.fs-mode):not(.landscape) .fs-cluster #fsBtnNext{display:none;}
   .fs-cluster button{
     background:transparent;
     color:var(--white);
@@ -970,7 +976,6 @@
   </div>
   <div class="head-actions">
     <button class="mode-toggle" id="spreadBtn" title="1ページ / 2ページ切り替え"><span class="ic">📖</span>2ページ</button>
-    <button class="mode-toggle" id="fullscreenBtn" title="楽譜を全画面表示"><span class="ic">⛶</span>全画面</button>
     <button class="mode-toggle" id="settingsBtn" title="設定"><span class="ic">⚙️</span>設定</button>
     <button class="mode-toggle" id="modeToggleBtn" title="楽譜を編集"><span class="ic">📷</span>編集</button>
   </div>
@@ -1304,12 +1309,17 @@
   let popTool = null;                  // which tool the popover is showing
 
   const TEXT_SIZES = [
+    {name:'小', v:0.011},
+    {name:'中', v:0.015},   // half of the previous fixed size (0.030)
+    {name:'大', v:0.021}
+  ];
+  const STAMP_SIZES = [
     {name:'小', v:0.022},
-    {name:'中', v:0.030},   // the previous fixed size
+    {name:'中', v:0.030},
     {name:'大', v:0.042}
   ];
   const STAMP_SIZE = 0.030;   // default / fallback for data saved before sizes existed
-  let textSize  = STAMP_SIZE;
+  let textSize  = TEXT_SIZES[1].v;
   let stampSize = STAMP_SIZE;
   const annSize = a => a.s || STAMP_SIZE;
   const ERASE_RADIUS = 0.022; // fraction of image height
@@ -2056,7 +2066,7 @@
     } else if(popTool==='stamp'){
       title.textContent = 'スタンプを選んで楽譜をタップ';
       bodyEl.appendChild(sectionLabel('サイズ'));
-      bodyEl.appendChild(sizeRow(TEXT_SIZES, stampSize, v=>{ stampSize=v; }));
+      bodyEl.appendChild(sizeRow(STAMP_SIZES, stampSize, v=>{ stampSize=v; }));
       bodyEl.appendChild(sectionLabel('色'));
       bodyEl.appendChild(swatchRow(PEN_COLORS, inkColor, v=>{ inkColor=v; schedulePersist(); }, true));
       bodyEl.appendChild(sectionLabel('スタンプ'));
@@ -2215,7 +2225,8 @@
     });
     document.getElementById('btnPlay').classList.toggle('active', playState==='playing');
     document.getElementById('fsBtnPlay').classList.toggle('active', playState==='playing');
-    document.getElementById('fullscreenBtn').disabled = none;
+    document.body.classList.toggle('has-score', !none);
+    document.getElementById('fsExitBtn').disabled = none && !document.body.classList.contains('fs-mode');
     document.body.classList.toggle('playing', playState==='playing');
     updateTempoDisplay();
   }
@@ -2227,8 +2238,8 @@
     if(!pages.length){ el.textContent = '♩=–'; return; }
     const base = Number(pages[currentIndex].tempo) || 0;
     if(base<=0){ el.textContent = '♩=—'; return; }
-    const shown = Math.round(base * (playState==='playing' ? tempoScale : 1));
-    el.textContent = '♩=' + shown + (playState==='playing' && tempoScale!==1 ? '*' : '');
+    const shown = Math.round(base * tempoScale);
+    el.textContent = '♩=' + shown + (tempoScale!==1 ? '*' : '');
   }
 
   function renderAll(){
@@ -2389,8 +2400,8 @@
   }
 
   function handlePlay(){
+    if(playState==='playing'){ handlePause(); return; }   // second press = stop
     if(pages.length===0) return;
-    if(playState==='playing') return;
     if(currentIndex>=pages.length-1) return;
     playState='playing';
     scheduleAutoTurn(remainingMs);
@@ -2398,27 +2409,32 @@
     renderControls();
   }
 
-  // Live tempo change during playback. Rescales the currently running turn so the
-  // page still turns at the right musical moment, just faster/slower from now on.
+  // Live tempo change. Works whether stopped, paused, or playing — while playing it
+  // rescales the currently running turn so the page still turns at the right
+  // musical moment; while stopped/paused it just banks the adjustment for next play.
   const TEMPO_STEP = 0.05;   // ±5% per tap
   function changeTempo(dir){
-    if(playState!=='playing') return;
-    const p = pages[currentIndex];
-    const full = pageDurationMs(p, startMeasure);      // at the OLD scale
-    let elapsed = 0;
-    if(full !== null && turnStartedAt !== null){
-      elapsed = Math.min(full, Date.now() - turnStartedAt);
-    }
+    if(pages.length===0) return;
     const oldScale = tempoScale;
+    let full = null, elapsed = 0;
+    if(playState==='playing'){
+      const p = pages[currentIndex];
+      full = pageDurationMs(p, startMeasure);      // at the OLD scale
+      if(full !== null && turnStartedAt !== null){
+        elapsed = Math.min(full, Date.now() - turnStartedAt);
+      }
+    }
     tempoScale = Math.min(3, Math.max(0.25, tempoScale + dir*TEMPO_STEP));
     if(tempoScale === oldScale){ updateTempoDisplay(); return; }
-    // remaining wall-clock time shrinks/grows by the inverse tempo ratio
-    const ratio = oldScale / tempoScale;
-    let remain = (full!==null) ? (full - elapsed) * ratio : null;
-    clearTimer();
-    resetSlideLayers();
-    // reschedule from the current position with the rescaled remaining time
-    scheduleAutoTurn(remain);
+    if(playState==='playing'){
+      // remaining wall-clock time shrinks/grows by the inverse tempo ratio
+      const ratio = oldScale / tempoScale;
+      let remain = (full!==null) ? (full - elapsed) * ratio : null;
+      clearTimer();
+      resetSlideLayers();
+      // reschedule from the current position with the rescaled remaining time
+      scheduleAutoTurn(remain);
+    }
     updateTempoDisplay();
   }
   function handlePause(){
@@ -2688,6 +2704,7 @@
   function enterFullscreen(){
     if(pages.length===0) return;
     document.body.classList.add('fs-mode');
+    updateFsToggle();
     requestAnimationFrame(refreshAnno);
     // Also try the native Fullscreen API to hide the browser chrome.
     // Not supported on iPhone Safari, so the CSS overlay above is the real mechanism.
@@ -2704,6 +2721,7 @@
 
   function exitFullscreen(){
     document.body.classList.remove('fs-mode');
+    updateFsToggle();
     requestAnimationFrame(refreshAnno);
     if(nativeFsRequested){
       nativeFsRequested = false;
@@ -2717,8 +2735,25 @@
     }
   }
 
-  document.getElementById('fullscreenBtn').addEventListener('click', enterFullscreen);
-  document.getElementById('fsExitBtn').addEventListener('click', exitFullscreen);
+  // The former separate header "全画面" button and cluster "終了" button are now
+  // one and the same element (#fsExitBtn), living permanently in the cluster's
+  // leading slot. It swaps label/icon/action based on whether fs-mode is active.
+  function updateFsToggle(){
+    const btn = document.getElementById('fsExitBtn');
+    if(!btn) return;
+    if(document.body.classList.contains('fs-mode')){
+      btn.innerHTML = '<span class="ic">⤡</span>終了';
+      btn.title = '全画面終了';
+    } else {
+      btn.innerHTML = '<span class="ic">⛶</span>全画面';
+      btn.title = '楽譜を全画面表示';
+    }
+  }
+
+  document.getElementById('fsExitBtn').addEventListener('click', ()=>{
+    if(document.body.classList.contains('fs-mode')) exitFullscreen();
+    else enterFullscreen();
+  });
 
   // keep CSS overlay in sync if the user leaves native fullscreen with Esc / system gesture
   ['fullscreenchange','webkitfullscreenchange'].forEach(ev=>{
@@ -2727,6 +2762,7 @@
       if(!active && nativeFsRequested){
         nativeFsRequested = false;
         document.body.classList.remove('fs-mode');
+        updateFsToggle();
         requestAnimationFrame(refreshAnno);
       }
     });
@@ -3352,6 +3388,7 @@
     renderStampList();
     renderStampAdmin();
     document.body.classList.toggle('landscape', isLandscape());
+    updateFsToggle();
     renderAll();
     window.addEventListener('beforeunload', ()=>{
       if(persistTimer){ clearTimeout(persistTimer); persistAll().catch(()=>{}); }
